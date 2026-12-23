@@ -1,0 +1,40 @@
+name: Skydive iPhone package
+on:
+  push:
+    branches: [skydive-local]
+    paths: ['.github/workflows/skydive-package.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select installed Xcode 27
+        run: |
+          ls -d /Applications/Xcode*.app
+          for app in /Applications/Xcode_27*.app /Applications/Xcode.app; do
+            [[ -d "$app" ]] || continue
+            export DEVELOPER_DIR="$app/Contents/Developer"
+            if xcodebuild -version | grep -E '^Xcode 27([.]|$)'; then
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          exit 1
+      - name: Install build tools
+        run: |
+          brew install xcodegen ripgrep
+          command -v rustup || brew install rustup
+          echo "$(brew --prefix)/opt/rustup/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: bash Scripts/build-macos.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled()
+        with:
+          name: skydive-local-unsigned
+          path: .build/cell-use-demo-unsigned.ipa
+          if-no-files-found: error
