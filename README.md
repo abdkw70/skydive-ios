@@ -1,1 +1,2 @@
-Prepare source for Windows local iPhone control — upstream AndreaZero/iphone-desktop, GPLv3.
+# Dive USB
+GPL-3.0 adaptation of https://github.com/AndreaZero/iphone-desktop at f1bc169539a069e39c586adb1c104a66ec49c9f0. Overlay these files on the pinned upstream source. Adds local one-step Ollama suggestions and manual controls. Preview only. Modified files under iphone_desktop. No cloud AI key required.

@@ -1,0 +1,39 @@
+name: Windows USB build
+on:
+  push:
+    branches: [dive-windows]
+    paths: ['iphone_desktop/**','.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: AndreaZero/iphone-desktop
+          ref: f1bc169539a069e39c586adb1c104a66ec49c9f0
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Assemble and test
+        shell: pwsh
+        run: |
+          Copy-Item iphone_desktop/* upstream/iphone_desktop -Force -Recurse
+          cd upstream
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+          if ($LASTEXITCODE -ne 0) {exit 1}
+          .\scripts\build.ps1 -SkipDependencyInstall
+          if (!(Test-Path 'dist/iPhone Desktop/iPhone Desktop.exe')) {exit 1}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DiveUSB-Windows
+          path: upstream/dist/iPhone Desktop/
+          if-no-files-found: error
