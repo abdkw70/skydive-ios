@@ -1,2 +1,1 @@
-# Dive Offline
-Pinned Mobile Dive source preparation for a local voice controller.
+Local command module for Mobile Dive 9206cf2c2430913df04207a970f7189cb5bb53d7
