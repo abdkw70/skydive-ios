@@ -196,6 +196,7 @@ struct PhoneSetup: View {
         case .pair: primary("Start pairing") { pair() }
         case .ready: primary("Done") { dismiss() }
         case .failed:
+            Button("تفاصيل الاتصال • Other controls") { tools = true }
             if openSettings { Button("Open Skydive settings") { UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!) } }
             primary(retryPair ? "Pair again" : "Try again") { begin(forcePair:retryPair) }
         default: EmptyView()
@@ -268,6 +269,10 @@ struct PhoneSetup: View {
             do { try await Task.sleep(for:.milliseconds(200)) } catch { return }
         }
         do {
+            // Restart idle discovery after returning from iOS pairing settings.
+            if !model.discoveryActive && model.canStart && !model.hasSession && !model.connecting {
+                model.startDiscovery()
+            }
             try await model.waitForPhone(selected)
             returning = true
             stage = .ready
@@ -275,9 +280,27 @@ struct PhoneSetup: View {
         } catch {
             guard !Task.isCancelled else { return }
         }
+        // Capture the state before stop clears discovery and failure information.
+        let detail: String
+        if !model.hasExternalRoute {
+            detail = "انقطع مسار LocalDevVPN. تأكد من تشغيله."
+        } else if model.hasSession {
+            detail = "تم الاتصال لكن بث الشاشة غير جاهز. خل الجهاز بالطول والشاشة مفتوحة."
+        } else if model.connecting {
+            detail = "بدأ الاتصال لكن انتهت مهلة الانتظار قبل فتح الجلسة."
+        } else if !model.discoveryActive {
+            detail = "توقف البحث عن الجهاز. افتح تفاصيل الاتصال."
+        } else if let target = model.devices.first(where: { $0.id == selected.id }) {
+            detail = target.reachability == .reachable
+                ? "تم العثور على الجهاز لكن تعذر بدء جلسة التحكم."
+                : "تم العثور على الجهاز لكن مسار الاتصال غير متاح."
+        } else {
+            detail = "لم يظهر الجهاز المقترن أثناء البحث. راجع تفاصيل الاتصال."
+        }
+        let priorFailure = model.lastFailure
         if model.hasSession || model.connecting { await model.stop() }
         guard !Task.isCancelled else { return }
-        explain("Skydive couldn’t reach this iPhone. Keep Wi-Fi on, unlock your phone and check Local Network in Skydive’s settings.",settings:true)
+        if priorFailure == nil { fail(detail,settings:true) } else { explain(detail,settings:true) }
     }
 
     private func fail(_ text:String,settings:Bool = false,pair:Bool = false) {
