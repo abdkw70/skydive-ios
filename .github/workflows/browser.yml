@@ -1,0 +1,29 @@
+name: Test local USB UI
+on:
+  push:
+    branches: [dive-windows]
+    paths: ['testui.py','.github/workflows/browser.yml','iphone_desktop/**']
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: AndreaZero/iphone-desktop
+          ref: f1bc169539a069e39c586adb1c104a66ec49c9f0
+          path: windows
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          cp -r iphone_desktop/. windows/iphone_desktop/
+          pip install playwright aiohttp==3.14.5 qrcode==8.2
+          python -m playwright install chromium --only-shell
+          python testui.py
