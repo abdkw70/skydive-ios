@@ -28,7 +28,7 @@ jobs:
           path: /tmp/DiveOffline.tar.gz
   iphone:
     needs: prepare
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/download-artifact@v4
@@ -36,6 +36,8 @@ jobs:
           name: DiveOfflineSource
       - run: |
           tar xzf DiveOffline.tar.gz
+          latest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$latest" ]; then export DEVELOPER_DIR="$latest/Contents/Developer"; fi
           xcodebuild -version
           brew install xcodegen
           if ! command -v rustup; then brew install rustup; export PATH="$(brew --prefix rustup)/bin:$PATH"; fi
