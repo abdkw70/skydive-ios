@@ -1,0 +1,25 @@
+workflows:
+  dive-local:
+    name: Dive Offline unsigned iPhone
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Prepare source if this is the overlay branch
+        script: |
+          if [ ! -f iOS/project.yml ]; then
+            git clone --no-checkout https://github.com/PallavAg/mobile-dive.git source
+            git -C source checkout --detach 9206cf2c2430913df04207a970f7189cb5bb53d7
+            python3 adapt.py source
+            cp BuildUnsigned.sh source/
+          fi
+      - name: Verify command parsing and build
+        script: |
+          if [ -f source/iOS/project.yml ]; then cd source; fi
+          swiftc iOS/App/LocalGrammar.swift "$CM_BUILD_DIR/Checks.swift" -o /tmp/LocalChecks
+          /tmp/LocalChecks
+          bash BuildUnsigned.sh
+    artifacts:
+      - DiveOffline-unsigned.ipa
+      - source/DiveOffline-unsigned.ipa
