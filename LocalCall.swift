@@ -60,6 +60,7 @@ private enum LocalVision {
     private var request:SFSpeechAudioBufferRecognitionRequest?
     private var silence:Task<Void,Never>?
     private var retry:Task<Void,Never>?
+    var reason:String?
     private var action:Task<Void,Never>?
     private var proposalFrame:[UInt8]?
     private var route:(PageGoal,Set<String>,[UInt8])?
@@ -154,14 +155,22 @@ private enum LocalVision {
         guard active,cmd != nil || yes else{return false}
         Task { [weak self] in
             guard let self else{return}
-            for _ in 0..<45 {
+            var stable:UInt64?
+            for _ in 0..<80 {
                 guard active else{return}
+                if !alive || clear?() != true {stable=nil}
                 if alive && clear?()==true {
+                    if stable != revision {
+                        stable=revision
+                        try? await Task.sleep(for:.milliseconds(320))
+                        continue
+                    }
                     if yes {confirm()} else if let cmd {submit(cmd)}
                     return
                 }
                 try? await Task.sleep(for:.milliseconds(100))
             }
+            if active {onAnswer?("ما صار الاتصال جاهز. اطلع للشاشة الرئيسية وخلي مشاركة الشاشة والمايك شغالين.")}
         }
         return true
     }
@@ -199,7 +208,7 @@ private enum LocalVision {
         proposalFrame=nil
         let continuation=confirmed ? route : nil
         route=nil
-        busyAt=clock;confirmation=nil;pendingSearch=nil
+        reason=nil;busyAt=clock;confirmation=nil;pendingSearch=nil
         if case .tap(let label)=cmd,!confirmed {
             confirmation=(label,revision,clock)
             onAnswer?("للنقر على «\(label)» قل دايف تأكيد خلال ١٢ ثانية أو اكتب تأكيد.")
@@ -315,7 +324,7 @@ private enum LocalVision {
                     await inspect(plan.0,seen:plan.1.union([LocalGrammar.key(name)]))
                 }
             }
-            else if active {errors+=1;onAnswer?("ما قدرت أنفذ الأمر على هالشاشة.")}
+            else if active {errors+=1;onAnswer?(reason ?? "تعذر التنفيذ. تأكد أن المشاركة شغالة والآيفون مفتوح واللوحة تدعم لغة الكتابة.")}
         }
     }
 }

@@ -12,6 +12,12 @@ enum LocalGrammar {
             return ["أ":"ا","إ":"ا","آ":"ا","ى":"ي","ة":"ه"][String(c)] ?? String(c)
         }.joined().split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
     }
+    static func youtube(_ input:String)->Bool {
+        let s=key(input).trimmingCharacters(in:.punctuationCharacters)
+        let wake=["ديف ","دايف ","dive "].contains{ s.hasPrefix($0) }
+        guard case .open(let app)=parse(s,spoken:wake) else{return false}
+        return ["youtube","اليوتيوب","يوتيوب","اليو تيوب","يو تيوب","you tube"].contains(key(app))
+    }
     static func parse(_ input:String, spoken:Bool) -> LocalAction? {
         var parts=input.split(whereSeparator:{$0.isWhitespace}).map(String.init)
         if spoken {
@@ -72,7 +78,7 @@ enum LocalGrammar {
                       case .tap(let label)=parse(rest,spoken:false),!label.isEmpty else{return nil}
                 return .launchTap(app,label)
             }
-            let apps=["الحاسبه":"Calculator","الاله الحاسبه":"Calculator","حاسبه":"Calculator","الاعدادات":"Settings","اعدادات":"Settings","الصور":"Photos","الكاميرا":"Camera","يوتيوب":"YouTube","واتساب":"WhatsApp","واتس اب":"WhatsApp","سفاري":"Safari","الملاحظات":"Notes","الخرائط":"Maps","الساعه":"Clock"]
+            let apps=["الحاسبه":"Calculator","الاله الحاسبه":"Calculator","حاسبه":"Calculator","الاعدادات":"Settings","اعدادات":"Settings","الصور":"Photos","الكاميرا":"Camera","يوتيوب":"YouTube","اليوتيوب":"YouTube","يو تيوب":"YouTube","اليو تيوب":"YouTube","you tube":"YouTube","واتساب":"WhatsApp","واتس اب":"WhatsApp","سفاري":"Safari","الملاحظات":"Notes","الخرائط":"Maps","الساعه":"Clock"]
             return .open(apps[normalized] ?? value)
         }
         if ["اضغط","انقر","اكبس","tap","press"].contains(verb) {

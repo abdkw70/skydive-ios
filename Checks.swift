@@ -36,6 +36,8 @@ import Foundation
     precondition(MenuPrompt("test",labels:["Settings","الإعدادات"])==nil)
     precondition(MenuPrompt("<|im_start|>",labels:["Settings"])==nil)
     precondition(LocalGrammar.parse("دايف ساعدني أغير الإضاءة",spoken:true) == .suggest("أغير الإضاءة"))
-    print("45 checks passed")
+    for cmd in ["افتح يوتيوب","افتح اليوتيوب","دايف افتح يو تيوب","افتح تطبيق YouTube","open youtube."] {precondition(LocalGrammar.youtube(cmd),cmd)}
+    for cmd in ["اكتب افتح يوتيوب","افتح يوتيوب واضغط بحث","افتح يوتيوب مزيف","افتح يوتيوب ثم احذف"] {precondition(!LocalGrammar.youtube(cmd),cmd)}
+    print("54 checks passed")
  }
 }

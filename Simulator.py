@@ -9,7 +9,7 @@ channel=read('Channel')
 proto=read('PhoneCall').split('extension PhoneSession:')[0].replace('extension SoloAudio: VoiceInput {}','')
 call=read('LocalCall')
 call=call[call.index('@MainActor final class LocalCall'):]
-call=call[:call.index('    private var speech:')]+call[call.index('    private var action:'):]
+call=call[:call.index('    private var speech:')]+call[call.index('    var reason:'):]
 call=call[:call.index('        silence?.cancel()')]+'''        action?.cancel();mic.stop();screen=nil;confirmation=nil
     }
 '''+call[call.index('    func fence()'):]
@@ -47,7 +47,7 @@ enum ScreenPatch {
     let job=Task {try await call.connect(account:GlideAccount(),capture:camera,earlier:nil)}
     for _ in 0..<100 where !call.alive {await Task.yield()}
     precondition(call.alive)
-    func pause() async throws {try await Task.sleep(for:.milliseconds(180))}
+    func pause() async throws {try await Task.sleep(for:.milliseconds(540))}
     precondition(call.say("افتح الحاسبة"));try await pause()
     precondition(actions == [.open("Calculator")])
     precondition(call.say("اضغط ٧"));try await pause()
@@ -70,7 +70,7 @@ enum ScreenPatch {
         if case .drag=gesture {camera.latestFrame=FakeFrame(page:1);camera.lastFrameAt+=1}
         return true
     }
-    _=call.say("انزل لين تلاقي 7");try await Task.sleep(for:.milliseconds(1300))
+    _=call.say("انزل لين تلاقي 7");try await Task.sleep(for:.milliseconds(1600))
     precondition(actions.count==9)
     _=call.say("تأكيد");try await pause();precondition(actions.last == .tap(0.2,0.3))
     camera.latestFrame=FakeFrame()
@@ -85,7 +85,7 @@ enum ScreenPatch {
         if case .tap=g {camera.latestFrame=FakeFrame(page:(camera.latestFrame?.page ?? 0)+1)}
         return true
     }
-    func settle() async throws {try await Task.sleep(for:.milliseconds(1650))}
+    func settle() async throws {try await Task.sleep(for:.milliseconds(2000))}
     _=call.say("وريني معلومات الجهاز");try await settle()
     precondition(answer.contains("General"))
     _=call.say("تأكيد");try await settle()

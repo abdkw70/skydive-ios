@@ -79,3 +79,48 @@ prepare.write_text(prepare.read_text().replace('cd "$src"; xcodegen generate', '
 )
 cd "$src"; xcodegen generate'''))
 shutil.copyfile(base/'llama-LICENSE.txt',app/'llama-LICENSE.txt')
+# v30: foreground user-requested YouTube opens do not depend on a background transition.
+def direct(s):
+    s=s.replace('        guard phase == .live,session?.say(words)==true else {return false}', '''        guard phase == .live else{return false}
+        if app.applicationState == .active,LocalGrammar.youtube(words) {
+            askedAt=now
+            voice.stop()
+            lastAnswer="جارٍ فتح يوتيوب…"
+            let token=ticket
+            Task { @MainActor [weak self] in
+                guard let self,self.phase == .live,self.ticket==token else{return}
+                let web=URL(string:"https://www.youtube.com/")!
+                if await self.app.open(web,options:[.universalLinksOnly:true]) {
+                    self.lastAnswer="قبل النظام فتح يوتيوب."
+                    return
+                }
+                guard self.phase == .live,self.ticket==token,self.app.applicationState == .active else{return}
+                let ok=await self.app.open(web,options:[:])
+                self.lastAnswer=ok ? "فتح النظام رابط يوتيوب." : "رفض النظام فتح رابط يوتيوب."
+            }
+            return true
+        }
+        guard session?.say(words)==true else{lastAnswer="ما فهمت الأمر. جرّب افتح يوتيوب أو الرئيسية.";return false}
+        lastAnswer=nil''')
+    s=s.replace('guard requested != nil else {rejected+=1;return false}', '''guard requested != nil else {
+                rejected+=1
+                (session as? LocalCall)?.reason="ما لقيت التطبيق بالاسم. جرّب اسمه مثل ما يظهر على الشاشة."
+                return false
+            }''')
+    s=s.replace('guard ScreenFrame.hasContrast(frame) else {rejected+=1;return false}', '''guard ScreenFrame.hasContrast(frame) else {
+            (session as? LocalCall)?.reason="صورة الشاشة غير واضحة أو محمية. جرّب الشاشة الرئيسية."
+            rejected+=1;return false
+        }''')
+    s=s.replace('guard now<deadline,open(),revision==view,service.alive else {rejected+=1;return false}', '''guard now<deadline,open(),revision==view,service.alive else {
+            (session as? LocalCall)?.reason="تغيّرت الشاشة أو انتهت مهلة التنفيذ. انتظر استقرار الشاشة."
+            rejected+=1;return false
+        }''')
+    s=s.replace('guard sent == .sent else {arriving=0;rejected+=1;return false}', '''guard sent == .sent else {
+            (session as? LocalCall)?.reason="ما وصل تأكيد من الآيفون. افحص الاتصال من إعدادات التطبيق."
+            arriving=0;rejected+=1;return false
+        }''')
+    assert 'LocalGrammar.youtube' in s and s.count('?.reason=')>=4
+    return s
+edit('FlightLive.swift',direct)
+edit('LiveView.swift',lambda s:s.replace('Text("Mobile Dive")','Text("Dive Offline · 30")').replace('"I’m listening"','"أسمعك"'))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 29','CURRENT_PROJECT_VERSION: 30'))
