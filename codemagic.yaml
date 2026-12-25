@@ -47,3 +47,32 @@ workflows:
     artifacts:
       - DiveOffline-unsigned.ipa
       - source/DiveOffline-unsigned.ipa
+  ios-sim:
+    name: Dive iPhone Simulator commands
+    instance_type: mac_mini_m2
+    max_build_duration: 12
+    environment:
+      xcode: "27.3"
+    scripts:
+      - name: Test Arabic commands in iPhone Simulator
+        script: |
+          set -eo pipefail
+          git clone --no-checkout https://github.com/PallavAg/mobile-dive.git source
+          git -C source checkout --detach 9206cf2c2430913df04207a970f7189cb5bb53d7
+          python3 adapt.py source
+          xcrun simctl list devices available -j > devices.json
+          ID=$(python3 -c 'import json; print(next(d["udid"] for k,v in sorted(json.load(open("devices.json"))["devices"].items(),reverse=True) if "iOS-" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl getenv "$ID" SIMULATOR_DEVICE_NAME
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.argv=["Simulator.py","source"]
+          exec(Path("Simulator.py").read_text().split("    subprocess.run(")[0]+"    Path('Dispatch.swift').write_text(main.read_text())")
+          PY
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator source/iOS/App/LocalGrammar.swift Checks.swift -o /tmp/grammar
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator -parse-as-library Dispatch.swift -o /tmp/dispatch-test
+          xcrun simctl spawn "$ID" /tmp/grammar
+          xcrun simctl spawn "$ID" /tmp/dispatch-test
+          echo "Arabic commands and simulated gesture dispatch passed on iPhone Simulator"
