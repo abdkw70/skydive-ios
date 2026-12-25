@@ -7,7 +7,8 @@ import Vision
 import CoreGraphics
 
 private enum LocalVision {
-    static func locate(_ label:String, image:CGImage) -> CGPoint? {
+    static func locate(_ label:String, image:CGImage) -> CGPoint? {scan(label,image:image).0}
+    static func scan(_ label:String,image:CGImage)->(CGPoint?,Bool) {
         let req=VNRecognizeTextRequest()
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection=false
@@ -16,13 +17,14 @@ private enum LocalVision {
             if !chosen.isEmpty { req.recognitionLanguages=chosen }
         }
         do { try VNImageRequestHandler(cgImage:image,orientation:.up,options:[:]).perform([req]) }
-        catch {return nil}
+        catch {return (nil,false)}
         let matches=(req.results ?? []).compactMap { result -> (String,CGPoint,Float)? in
             guard let best=result.topCandidates(1).first else{return nil}
             return (best.string,CGPoint(x:result.boundingBox.midX,y:1-result.boundingBox.midY),best.confidence)
         }
-        guard let idx=LocalGrammar.unique(label,matches.map{$0.0}),matches[idx].2 >= 0.65 else{return nil}
-        return matches[idx].1
+        let hits=matches.filter{LocalGrammar.unique(label,[$0.0]) != nil}
+        if hits.count==1,hits[0].2 >= 0.65 {return (hits[0].1,false)}
+        return (nil,hits.isEmpty && matches.contains{$0.2>=0.65})
     }
 }
 
@@ -182,6 +184,31 @@ private enum LocalVision {
             defer {self.moving=false}
             let gesture:Gesture
             switch cmd {
+            case .seek(let label):
+                guard let perform else{return}
+                for step in 0...4 {
+                    guard alive,revision==view,!Task.isCancelled,clear?()==true,let image=screen?.latestFrame else{return}
+                    let began=clock
+                    let result=await Task.detached(priority:.userInitiated){LocalVision.scan(label,image:image)}.value
+                    guard alive,revision==view,!Task.isCancelled,clear?()==true,clock-began<3,let fresh=screen?.latestFrame else{return}
+                    let outline=ScreenPatch.outline(image)
+                    guard !outline.isEmpty,!ScreenPatch.differs(outline,ScreenPatch.outline(fresh)) else{onAnswer?("تغيرت الشاشة فتوقفت.");return}
+                    if result.0 != nil {
+                        confirmation=(label,revision,clock)
+                        onAnswer?("لقيت «"+label+"». للنقر قل دايف تأكيد.")
+                        return
+                    }
+                    guard result.1,step<4 else{onAnswer?("توقفت بدون نقرة. ما لقيت هدف واضح وفريد.");return}
+                    let time=screen?.lastFrameAt ?? 0
+                    guard (try? await perform(.drag(0.5,0.70,0.5,0.31,0.40)))==true else{return}
+                    counters["local",default:0]+=1
+                    do {try await Task.sleep(for:.milliseconds(950))}catch{return}
+                    guard alive,revision==view,!Task.isCancelled,let camera=screen,camera.lastFrameAt>time,
+                          let after=camera.latestFrame,ScreenPatch.differs(outline,ScreenPatch.outline(after)) else{
+                        onAnswer?("توقف البحث لأن الصفحة ما تحركت أو تغيّر التطبيق.");return
+                    }
+                }
+                return
             case .left:gesture = .drag(0.8,0.5,0.2,0.5,0.3)
             case .right:gesture = .drag(0.2,0.5,0.8,0.5,0.3)
             case .erase:gesture = .erase

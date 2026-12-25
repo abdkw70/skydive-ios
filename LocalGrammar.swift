@@ -2,7 +2,7 @@
 import Foundation
 
 enum LocalAction: Equatable {
-    case left,right,erase,enter,find(String),launchTap(String,String),home, switcher, search, down, up, back, stop, open(String), tap(String), type(String)
+    case seek(String),left,right,erase,enter,find(String),launchTap(String,String),home, switcher, search, down, up, back, stop, open(String), tap(String), type(String)
 }
 enum LocalGrammar {
     static func key(_ s:String) -> String {
@@ -32,6 +32,13 @@ enum LocalGrammar {
         if ["اكتب","type","write"].contains(verb) {
             guard (1...128).contains(raw.utf8.count) else{return nil}
             return .type(raw)
+        }
+        if ["انزل","نزل","scroll"].contains(verb),parts.count>1,["حتي","لين","لحد","to"].contains(key(parts[0])) {
+            var target=Array(parts.dropFirst())
+            if let first=target.first,["تلاقي","تشوف","تلقي"].contains(key(first)){target.removeFirst()}
+            let label=target.joined(separator:" ").trimmingCharacters(in:.punctuationCharacters)
+            guard !label.isEmpty,label.count<=60 else{return nil}
+            return .seek(label)
         }
         if ["ابحث","دور","search","find"].contains(verb),!value.isEmpty {
             let q=["عن","علي","for"].contains(key(parts[0])) ? parts.dropFirst().joined(separator:" ") : value

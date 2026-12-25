@@ -20,11 +20,13 @@ class GlideAccount {}
 struct FlightFault {}
 struct OwnerAsk {}
 enum SessionStep {case success}
-struct FakeFrame: Sendable {}
+struct FakeFrame: Sendable {var page:UInt8=0}
 class PhoneCapture {var latestFrame:FakeFrame?=FakeFrame();var lastFrameAt=1.0}
-enum LocalVision {static func locate(_ label:String,image:FakeFrame)->CGPoint? {label=="7" ? CGPoint(x:0.2,y:0.3) : nil}}
+enum LocalVision {
+ static func scan(_ label:String,image:FakeFrame)->(CGPoint?,Bool){image.page==1 ? (CGPoint(x:0.2,y:0.3),false):(nil,true)}
+ static func locate(_ label:String,image:FakeFrame)->CGPoint? {label=="7" ? CGPoint(x:0.2,y:0.3) : nil}}
 enum ScreenPatch {
- static func outline(_ image:FakeFrame)->[UInt8]{[1]}
+ static func outline(_ image:FakeFrame)->[UInt8]{[image.page]}
  static func differs(_ a:[UInt8],_ b:[UInt8])->Bool {a != b}
 }
 @main struct Exercise {
@@ -55,9 +57,21 @@ enum ScreenPatch {
     _=call.say("ابحث عن الكويت");try await Task.sleep(for:.seconds(2))
     precondition(actions.last == .spotlight)
     _=call.say("تأكيد");try await pause();precondition(actions.last == .text("الكويت"))
+    call.perform={ gesture in
+        actions.append(gesture)
+        if case .drag=gesture {camera.latestFrame=FakeFrame(page:1);camera.lastFrameAt+=1}
+        return true
+    }
+    _=call.say("انزل لين تلاقي 7");try await Task.sleep(for:.milliseconds(1300))
+    precondition(actions.count==9)
+    _=call.say("تأكيد");try await pause();precondition(actions.last == .tap(0.2,0.3))
+    camera.latestFrame=FakeFrame()
+    _=call.say("scroll to 7");try await pause();call.fence()
+    try await Task.sleep(for:.seconds(1));_=call.say("تأكيد");try await pause()
+    precondition(actions.count==11)
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
-    precondition(!call.alive && actions.count==8)
+    precondition(!call.alive && actions.count==11)
     print("Simulated dispatch, confirmation, view change, blocked controls, and close passed")
  }
 }
