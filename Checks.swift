@@ -30,6 +30,12 @@ import Foundation
     precondition(PageGoal.about.decide(["About","Model Name"],visited:[]) == .halt)
     precondition(PageGoal.storage.decide(["General","About","iPhone Storage"],visited:[]) == .tap("iPhone Storage"))
     precondition(PageGoal.keyboard.decide(["Keyboard","Keyboards","Text Replacement"],visited:[]) == .done)
-    print("40 checks passed")
+    let menu=MenuPrompt("adjust brightness",labels:["Delete","Notifications","Display & Brightness","Send"])!
+    precondition(menu.options.count==2 && menu.selection(2)=="Display & Brightness")
+    precondition(menu.selection(0)==nil && menu.selection(-1)==nil && menu.selection(3)==nil)
+    precondition(MenuPrompt("test",labels:["Settings","الإعدادات"])==nil)
+    precondition(MenuPrompt("<|im_start|>",labels:["Settings"])==nil)
+    precondition(LocalGrammar.parse("دايف ساعدني أغير الإضاءة",spoken:true) == .suggest("أغير الإضاءة"))
+    print("45 checks passed")
  }
 }

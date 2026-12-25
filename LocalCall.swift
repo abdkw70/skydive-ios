@@ -61,6 +61,7 @@ private enum LocalVision {
     private var silence:Task<Void,Never>?
     private var retry:Task<Void,Never>?
     private var action:Task<Void,Never>?
+    private var proposalFrame:[UInt8]?
     private var route:(PageGoal,Set<String>,[UInt8])?
     private var confirmation:(String,UInt64,Double)?
     var alive:Bool { active && valid?()==true }
@@ -194,6 +195,8 @@ private enum LocalVision {
     private func submit(_ cmd:LocalAction,confirmed:Bool=false){
         if cmd == .stop {onHangup?();return}
         guard alive,!moving else{return}
+        let expected=confirmed ? proposalFrame : nil
+        proposalFrame=nil
         let continuation=confirmed ? route : nil
         route=nil
         busyAt=clock;confirmation=nil;pendingSearch=nil
@@ -209,6 +212,25 @@ private enum LocalVision {
             defer {self.moving=false}
             let gesture:Gesture
             switch cmd {
+            case .suggest(let goal):
+                guard let image=screen?.latestFrame else{return}
+                let labels=await Task.detached{LocalVision.labels(image)}.value
+                guard alive,revision==view,!Task.isCancelled,let menu=MenuPrompt(goal,labels:labels) else{
+                    onAnswer?("ما لقيت خيارات تنقّل واضحة.");return
+                }
+                let choice=await ModelChoice.shared.choose(menu.prompt,count:menu.options.count)
+                guard alive,revision==view,!Task.isCancelled,clear?()==true,let latest=screen?.latestFrame else{return}
+                let original=ScreenPatch.outline(image)
+                guard !original.isEmpty,!ScreenPatch.differs(original,ScreenPatch.outline(latest)) else{
+                    onAnswer?("تغيرت الشاشة. ألغيت الاقتراح.");return
+                }
+                guard let name=menu.selection(choice) else{
+                    onAnswer?(choice<0 ? "تحقق من تنزيل النموذج في الإعدادات." : "ما لقيت خيار مناسب بثقة.");return
+                }
+                proposalFrame=original
+                confirmation=(name,view,clock)
+                onAnswer?("أقترح «"+name+"». إذا مناسب، قل دايف تأكيد.")
+                return
             case .route(let goal):
                 guard let perform,alive,clear?()==true,(try? await perform(.open("Settings")))==true else{return}
                 await inspect(goal,seen:[])
@@ -272,6 +294,7 @@ private enum LocalVision {
             case .stop:return
             case .tap(let label):
                 guard let image=screen?.latestFrame else{return}
+                if let expected,ScreenPatch.differs(expected,ScreenPatch.outline(image)){onAnswer?("تغيرت الشاشة.");return}
                 if let plan=continuation,ScreenPatch.differs(plan.2,ScreenPatch.outline(image)){onAnswer?("الشاشة تغيّرت، أوقفت المسار.");return}
                 let began=clock
                 let point=await Task.detached(priority:.userInitiated){ LocalVision.locate(label,image:image) }.value

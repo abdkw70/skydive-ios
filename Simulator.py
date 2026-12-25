@@ -16,6 +16,7 @@ call=call[:call.index('        silence?.cancel()')]+'''        action?.cancel();
 call=call[:call.index('    func arm()')]+'''    func arm(){armed=true}
 '''+call[call.index('    func say('):]
 mocks="""
+actor ModelChoice {static let shared=ModelChoice();func choose(_ prompt:String,count:Int)->Int {2}}
 class GlideAccount {}
 struct FlightFault {}
 struct OwnerAsk {}
@@ -91,6 +92,12 @@ enum ScreenPatch {
     precondition(answer.contains("About"))
     _=call.say("تأكيد");try await settle()
     precondition(answer.contains("ظهرت") && actions.count==14)
+    camera.latestFrame=FakeFrame(page:2)
+    _=call.say("ساعدني أوصل إلى عام");try await pause()
+    precondition(answer.contains("General") && actions.count==14)
+    camera.latestFrame=FakeFrame(page:3)
+    _=call.say("تأكيد");try await pause()
+    precondition(actions.count==14)
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
     precondition(!call.alive && actions.count==14)
