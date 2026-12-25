@@ -2,7 +2,7 @@
 import Foundation
 
 enum LocalAction: Equatable {
-    case seek(String),left,right,erase,enter,find(String),launchTap(String,String),home, switcher, search, down, up, back, stop, open(String), tap(String), type(String)
+    case route(PageGoal),seek(String),left,right,erase,enter,find(String),launchTap(String,String),home, switcher, search, down, up, back, stop, open(String), tap(String), type(String)
 }
 enum LocalGrammar {
     static func key(_ s:String) -> String {
@@ -29,6 +29,7 @@ enum LocalGrammar {
         let raw=parts.joined(separator:" ")
         let value=raw.trimmingCharacters(in: CharacterSet(charactersIn:"،.!؟?"))
         let normalized=key(value)
+        if ["وديني","وريني","ورني","افتح","اعرض","show"].contains(verb),let goal=PageGoal.resolve(value){return .route(goal)}
         if ["اكتب","type","write"].contains(verb) {
             guard (1...128).contains(raw.utf8.count) else{return nil}
             return .type(raw)
@@ -89,5 +90,48 @@ enum LocalGrammar {
         let accepted=groups.first{$0.contains(target)} ?? [target]
         let indices=items.indices.filter{accepted.contains(key(items[$0]))}
         return indices.count==1 ? indices[0] : nil
+    }
+}
+
+// Plan only through known read-only navigation rows. OCR supplies observations, never goals.
+enum PageGoal:String,Equatable {
+    case about, storage, keyboard
+    static func resolve(_ words:String)->PageGoal? {
+        switch LocalGrammar.key(words) {
+        case "معلومات الجهاز","معلومات الايفون","اصدار الايفون","about this iphone":return .about
+        case "مساحه التخزين","مساحه الايفون","iphone storage":return .storage
+        case "اعدادات الكيبورد","اعدادات لوحه المفاتيح","keyboard settings":return .keyboard
+        default:return nil
+        }
+    }
+    var destination:[String] {
+        switch self {
+        case .about:return ["حول","About"]
+        case .storage:return ["مساحة تخزين iPhone","iPhone Storage","مساحة تخزين الآيفون"]
+        case .keyboard:return ["لوحة المفاتيح","Keyboard"]
+        }
+    }
+    var evidence:[[String]] {
+        switch self {
+        case .about:return [["Model Name","اسم الطراز"],["Model Number","رقم الطراز"],["iOS Version","إصدار iOS"]]
+        case .storage:return [["Offload Unused Apps","إلغاء تحميل التطبيقات غير المستخدمة"],["iOS"],["System Data","بيانات النظام"],["Recommendations","التوصيات"]]
+        case .keyboard:return [["Keyboards","لوحات المفاتيح"],["Text Replacement","استبدال النص"],["Auto-Correction","التصحيح التلقائي"]]
+        }
+    }
+    enum Choice:Equatable {case done,tap(String),halt}
+    func decide(_ labels:[String],visited:Set<String>)->Choice {
+        let keys=labels.map(LocalGrammar.key)
+        func matches(_ aliases:[String])->[Int] {
+            let accepted=Set(aliases.map(LocalGrammar.key))
+            return keys.indices.filter{accepted.contains(keys[$0])}
+        }
+        let direct=matches(destination)
+        if direct.count==1 && evidence.filter({!matches($0).isEmpty}).count>=2 {return .done}
+        let general=matches(["عام","General"])
+        let inGeneral = !general.isEmpty && !matches(["حول","About","Software Update","تحديث البرامج","Keyboard","لوحة المفاتيح","AirDrop"]).isEmpty
+        let atRoot = !matches(["Settings","الإعدادات"]).isEmpty && !matches(["Wi-Fi","Bluetooth","بلوتوث","Notifications","الإشعارات","Accessibility","تسهيلات الاستخدام"]).isEmpty
+        let candidates = inGeneral ? direct : (atRoot ? general : [])
+        guard candidates.count==1,let i=candidates.first,!visited.contains(keys[i]),visited.count<2 else{return .halt}
+        return .tap(labels[i])
     }
 }

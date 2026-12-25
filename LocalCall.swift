@@ -9,6 +9,13 @@ import CoreGraphics
 private enum LocalVision {
     static func locate(_ label:String, image:CGImage) -> CGPoint? {scan(label,image:image).0}
     static func scan(_ label:String,image:CGImage)->(CGPoint?,Bool) {
+        let matches=read(image)
+        let hits=matches.filter{LocalGrammar.unique(label,[$0.0]) != nil}
+        if hits.count==1,hits[0].2 >= 0.65 {return (hits[0].1,false)}
+        return (nil,hits.isEmpty && matches.contains{$0.2>=0.65})
+    }
+    static func labels(_ image:CGImage)->[String]{read(image).filter{$0.2>=0.75}.map{$0.0}}
+    static func read(_ image:CGImage)->[(String,CGPoint,Float)] {
         let req=VNRecognizeTextRequest()
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection=false
@@ -17,14 +24,12 @@ private enum LocalVision {
             if !chosen.isEmpty { req.recognitionLanguages=chosen }
         }
         do { try VNImageRequestHandler(cgImage:image,orientation:.up,options:[:]).perform([req]) }
-        catch {return (nil,false)}
+        catch {return []}
         let matches=(req.results ?? []).compactMap { result -> (String,CGPoint,Float)? in
             guard let best=result.topCandidates(1).first else{return nil}
             return (best.string,CGPoint(x:result.boundingBox.midX,y:1-result.boundingBox.midY),best.confidence)
         }
-        let hits=matches.filter{LocalGrammar.unique(label,[$0.0]) != nil}
-        if hits.count==1,hits[0].2 >= 0.65 {return (hits[0].1,false)}
-        return (nil,hits.isEmpty && matches.contains{$0.2>=0.65})
+        return matches
     }
 }
 
@@ -56,6 +61,7 @@ private enum LocalVision {
     private var silence:Task<Void,Never>?
     private var retry:Task<Void,Never>?
     private var action:Task<Void,Never>?
+    private var route:(PageGoal,Set<String>,[UInt8])?
     private var confirmation:(String,UInt64,Double)?
     var alive:Bool { active && valid?()==true }
     private var clock:Double {ProcessInfo.processInfo.systemUptime}
@@ -72,13 +78,13 @@ private enum LocalVision {
         }
     }
     func close(){
-        pendingSearch=nil;active=false;armed=false;generation+=1
+        route=nil;pendingSearch=nil;active=false;armed=false;generation+=1
         silence?.cancel();retry?.cancel();action?.cancel();mic.stop()
         request?.endAudio();recognition?.cancel()
         speech=nil;request=nil;recognition=nil;screen=nil;confirmation=nil
     }
-    func fence(){revision &+= 1;confirmation=nil;pendingSearch=nil}
-    func changeView(_ revision:UInt64,after time:Double){self.revision=revision;confirmation=nil;pendingSearch=nil}
+    func fence(){revision &+= 1;confirmation=nil;pendingSearch=nil;route=nil}
+    func changeView(_ revision:UInt64,after time:Double){self.revision=revision;confirmation=nil;pendingSearch=nil;route=nil}
     func answer(_ id:UUID,_ yes:Bool){}
     func arm(){
         guard !armed, active else{return}
@@ -158,6 +164,23 @@ private enum LocalVision {
         }
         return true
     }
+    private func inspect(_ goal:PageGoal,seen:Set<String>) async {
+        let stamp=revision
+        do {try await Task.sleep(for:.milliseconds(1300))}catch{return}
+        guard alive,clear?()==true,revision==stamp,let image=screen?.latestFrame else{return}
+        let labels=await Task.detached(priority:.userInitiated){LocalVision.labels(image)}.value
+        guard alive,!Task.isCancelled,revision==stamp,clear?()==true,let fresh=screen?.latestFrame else{return}
+        let outline=ScreenPatch.outline(image)
+        guard !outline.isEmpty,!ScreenPatch.differs(outline,ScreenPatch.outline(fresh)) else{return}
+        switch goal.decide(labels,visited:seen) {
+        case .done:onAnswer?("ظهرت علامات الصفحة المطلوبة.")
+        case .halt:onAnswer?("ما قدرت أتأكد من الصفحة. توقفت بدون نقرة إضافية.")
+        case .tap(let name):
+            route=(goal,seen,outline)
+            confirmation=(name,stamp,clock)
+            onAnswer?("الخطوة التالية «"+name+"». قل دايف تأكيد للنقر.")
+        }
+    }
     private var pendingSearch:(String,UInt64,Double)?
     private func confirm(){
         if let (q,stamp,time)=pendingSearch {
@@ -171,6 +194,8 @@ private enum LocalVision {
     private func submit(_ cmd:LocalAction,confirmed:Bool=false){
         if cmd == .stop {onHangup?();return}
         guard alive,!moving else{return}
+        let continuation=confirmed ? route : nil
+        route=nil
         busyAt=clock;confirmation=nil;pendingSearch=nil
         if case .tap(let label)=cmd,!confirmed {
             confirmation=(label,revision,clock)
@@ -184,6 +209,10 @@ private enum LocalVision {
             defer {self.moving=false}
             let gesture:Gesture
             switch cmd {
+            case .route(let goal):
+                guard let perform,alive,clear?()==true,(try? await perform(.open("Settings")))==true else{return}
+                await inspect(goal,seen:[])
+                return
             case .seek(let label):
                 guard let perform else{return}
                 for step in 0...4 {
@@ -243,6 +272,7 @@ private enum LocalVision {
             case .stop:return
             case .tap(let label):
                 guard let image=screen?.latestFrame else{return}
+                if let plan=continuation,ScreenPatch.differs(plan.2,ScreenPatch.outline(image)){onAnswer?("الشاشة تغيّرت، أوقفت المسار.");return}
                 let began=clock
                 let point=await Task.detached(priority:.userInitiated){ LocalVision.locate(label,image:image) }.value
                 guard alive,revision==view,!Task.isCancelled else{return}
@@ -257,7 +287,11 @@ private enum LocalVision {
                 gesture = .tap(Double(p.x),Double(p.y))
             }
             guard alive,revision==view,!Task.isCancelled,gesture.valid,clear?()==true,let perform else{return}
-            if (try? await perform(gesture))==true {counters["local",default:0]+=1;onStep?(.success)}
+            if (try? await perform(gesture))==true {counters["local",default:0]+=1;onStep?(.success)
+                if let plan=continuation,case .tap(let name)=cmd,revision==view {
+                    await inspect(plan.0,seen:plan.1.union([LocalGrammar.key(name)]))
+                }
+            }
             else if active {errors+=1;onAnswer?("ما قدرت أنفذ الأمر على هالشاشة.")}
         }
     }

@@ -23,8 +23,15 @@ enum SessionStep {case success}
 struct FakeFrame: Sendable {var page:UInt8=0}
 class PhoneCapture {var latestFrame:FakeFrame?=FakeFrame();var lastFrameAt=1.0}
 enum LocalVision {
+ static func labels(_ image:FakeFrame)->[String]{
+    switch image.page {
+    case 2:return ["Settings","Wi-Fi","General"]
+    case 3:return ["General","About","Software Update"]
+    default:return ["About","Model Name","Model Number"]
+    }
+ }
  static func scan(_ label:String,image:FakeFrame)->(CGPoint?,Bool){image.page==1 ? (CGPoint(x:0.2,y:0.3),false):(nil,true)}
- static func locate(_ label:String,image:FakeFrame)->CGPoint? {label=="7" ? CGPoint(x:0.2,y:0.3) : nil}}
+ static func locate(_ label:String,image:FakeFrame)->CGPoint? {["7","General","About"].contains(label) ? CGPoint(x:0.2,y:0.3) : nil}}
 enum ScreenPatch {
  static func outline(_ image:FakeFrame)->[UInt8]{[image.page]}
  static func differs(_ a:[UInt8],_ b:[UInt8])->Bool {a != b}
@@ -69,9 +76,24 @@ enum ScreenPatch {
     _=call.say("scroll to 7");try await pause();call.fence()
     try await Task.sleep(for:.seconds(1));_=call.say("تأكيد");try await pause()
     precondition(actions.count==11)
+    camera.latestFrame=FakeFrame(page:2)
+    var answer=""
+    call.onAnswer={answer=$0}
+    call.perform={ g in
+        actions.append(g)
+        if case .tap=g {camera.latestFrame=FakeFrame(page:(camera.latestFrame?.page ?? 0)+1)}
+        return true
+    }
+    func settle() async throws {try await Task.sleep(for:.milliseconds(1650))}
+    _=call.say("وريني معلومات الجهاز");try await settle()
+    precondition(answer.contains("General"))
+    _=call.say("تأكيد");try await settle()
+    precondition(answer.contains("About"))
+    _=call.say("تأكيد");try await settle()
+    precondition(answer.contains("ظهرت") && actions.count==14)
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
-    precondition(!call.alive && actions.count==11)
+    precondition(!call.alive && actions.count==14)
     print("Simulated dispatch, confirmation, view change, blocked controls, and close passed")
  }
 }

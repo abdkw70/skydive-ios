@@ -21,6 +21,15 @@ import Foundation
     precondition(LocalGrammar.parse("دايف ممكن تفتحلي تطبيق الصور",spoken:true) == .open("Photos"))
     precondition(LocalGrammar.parse("دايف بدي ياك تضغط على البحث",spoken:true) == .tap("البحث"))
     precondition(LocalGrammar.parse("دايف اكتبلي مرحبا",spoken:true) == .type("مرحبا"))
-    print("31 checks passed")
+    precondition(LocalGrammar.parse("دايف وريني معلومات الجهاز",spoken:true) == .route(.about))
+    precondition(PageGoal.about.decide(["Settings","Wi-Fi","General"],visited:[]) == .tap("General"))
+    precondition(PageGoal.about.decide(["عام","حول","تحديث البرامج"],visited:[]) == .tap("حول"))
+    precondition(PageGoal.about.decide(["About","Model Name","Model Number"],visited:[]) == .done)
+    precondition(PageGoal.about.decide(["Settings","Wi-Fi","General"],visited:["general"]) == .halt)
+    precondition(PageGoal.about.decide(["General","About","About"],visited:[]) == .halt)
+    precondition(PageGoal.about.decide(["About","Model Name"],visited:[]) == .halt)
+    precondition(PageGoal.storage.decide(["General","About","iPhone Storage"],visited:[]) == .tap("iPhone Storage"))
+    precondition(PageGoal.keyboard.decide(["Keyboard","Keyboards","Text Replacement"],visited:[]) == .done)
+    print("40 checks passed")
  }
 }
