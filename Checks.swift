@@ -2,6 +2,9 @@ import Foundation
 @main struct Checks {
  static func main(){
     let samples:[(String,LocalAction?)]=[
+      ("دايف افتح الحاسبة واضغط سبعة",.launchTap("Calculator","7")),
+      ("دايف ابحث عن الكويت",.find("الكويت")),("دايف اسحب يمين",.right),
+      ("دايف افتح الصور ثم اكتب شيء",nil),("دايف سكر التطبيق",.home),
       ("دايف افتح الحاسبة",.open("Calculator")),("ديف اضغط على ٧",.tap("7")),
       ("ديف اضغط سبعة",.tap("7")),("Dive TAP SEVEN",.tap("7")),("دايف اكتب أهلا فيك",.type("أهلا فيك")),
       ("Dive scroll down",.down),("ديف أرجع",.back),("ديف ارجع",.back),("ديف الرئيسية",.home),
@@ -12,6 +15,6 @@ import Foundation
     precondition(LocalGrammar.unique("التالي",["إلغاء","التالي"])==1)
     precondition(LocalGrammar.unique("7",["٧","7"])==nil)
     precondition(LocalGrammar.unique("ارسال",["إرسال الآن"])==nil)
-    print("20 checks passed")
+    print("25 checks passed")
  }
 }

@@ -2,7 +2,7 @@
 import Foundation
 
 enum LocalAction: Equatable {
-    case home, switcher, search, down, up, back, stop, open(String), tap(String), type(String)
+    case left,right,erase,enter,find(String),launchTap(String,String),home, switcher, search, down, up, back, stop, open(String), tap(String), type(String)
 }
 enum LocalGrammar {
     static func key(_ s:String) -> String {
@@ -27,7 +27,17 @@ enum LocalGrammar {
             guard (1...128).contains(raw.utf8.count) else{return nil}
             return .type(raw)
         }
+        if ["ابحث","دور","search","find"].contains(verb),!value.isEmpty {
+            let q=["عن","علي","for"].contains(key(parts[0])) ? parts.dropFirst().joined(separator:" ") : value
+            guard (1...128).contains(q.utf8.count) else{return nil}
+            return .find(q)
+        }
         switch key(([verb]+parts).joined(separator:" ")).trimmingCharacters(in:.punctuationCharacters) {
+        case "اسحب يمين","swipe right":return .right
+        case "اسحب يسار","swipe left":return .left
+        case "امسح حرف","backspace":return .erase
+        case "انتر","enter":return .enter
+        case "اطلع من التطبيق","سكر التطبيق","exit app":return .home
         case "الرئيسيه","الشاشه الرئيسيه","هوم","home","go home":return .home
         case "انزل","نزل","scroll down":return .down
         case "اصعد","اطلع","scroll up":return .up
@@ -39,10 +49,18 @@ enum LocalGrammar {
         }
         guard !normalized.isEmpty, value.count<=60 else{return nil}
         if ["افتح","شغل","open","launch"].contains(verb) {
+            if let i=parts.firstIndex(where:{["ثم","بعدين","وبعدين","then","واضغط"].contains(key($0))}) {
+                guard i>0,i+1<parts.count else{return nil}
+                let first=parts[..<i].joined(separator:" ").trimmingCharacters(in:.punctuationCharacters)
+                let rest=(key(parts[i])=="واضغط" ? "اضغط " : "")+parts[(i+1)...].joined(separator:" ")
+                guard case .open(let app)=parse("open "+first,spoken:false),
+                      case .tap(let label)=parse(rest,spoken:false),!label.isEmpty else{return nil}
+                return .launchTap(app,label)
+            }
             let apps=["الحاسبه":"Calculator","الاله الحاسبه":"Calculator","حاسبه":"Calculator","الاعدادات":"Settings","اعدادات":"Settings","الصور":"Photos","الكاميرا":"Camera","يوتيوب":"YouTube","واتساب":"WhatsApp","واتس اب":"WhatsApp","سفاري":"Safari","الملاحظات":"Notes","الخرائط":"Maps","الساعه":"Clock"]
             return .open(apps[normalized] ?? value)
         }
-        if ["اضغط","اكبس","tap","press"].contains(verb) {
+        if ["اضغط","انقر","اكبس","tap","press"].contains(verb) {
             let label=normalized.hasPrefix("علي ") ? String(normalized.dropFirst(4)) : normalized
             let nums=["صفر","واحد","اثنين","ثلاثه","اربعه","خمسه","سته","سبعه","ثمانيه","تسعه"]
             let english=["zero","one","two","three","four","five","six","seven","eight","nine"]

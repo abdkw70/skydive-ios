@@ -49,9 +49,15 @@ enum ScreenPatch {
     _=call.say("اكتب مرحبا");try await pause();precondition(actions.last == .text("مرحبا"))
     _=call.say("انزل");try await pause();precondition(actions.count==4)
     precondition(!call.say("unknown"))
+    _=call.say("افتح الحاسبة واضغط سبعة");try await Task.sleep(for:.seconds(2))
+    precondition(actions.count==5 && actions.last == .open("Calculator"))
+    _=call.say("تأكيد");try await pause();precondition(actions.last == .tap(0.2,0.3))
+    _=call.say("ابحث عن الكويت");try await Task.sleep(for:.seconds(2))
+    precondition(actions.last == .spotlight)
+    _=call.say("تأكيد");try await pause();precondition(actions.last == .text("الكويت"))
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
-    precondition(!call.alive && actions.count==4)
+    precondition(!call.alive && actions.count==8)
     print("Simulated dispatch, confirmation, view change, blocked controls, and close passed")
  }
 }

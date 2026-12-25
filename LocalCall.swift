@@ -70,13 +70,13 @@ private enum LocalVision {
         }
     }
     func close(){
-        active=false;armed=false;generation+=1
+        pendingSearch=nil;active=false;armed=false;generation+=1
         silence?.cancel();retry?.cancel();action?.cancel();mic.stop()
         request?.endAudio();recognition?.cancel()
         speech=nil;request=nil;recognition=nil;screen=nil;confirmation=nil
     }
-    func fence(){revision &+= 1;confirmation=nil}
-    func changeView(_ revision:UInt64,after time:Double){self.revision=revision;confirmation=nil}
+    func fence(){revision &+= 1;confirmation=nil;pendingSearch=nil}
+    func changeView(_ revision:UInt64,after time:Double){self.revision=revision;confirmation=nil;pendingSearch=nil}
     func answer(_ id:UUID,_ yes:Bool){}
     func arm(){
         guard !armed, active else{return}
@@ -156,14 +156,20 @@ private enum LocalVision {
         }
         return true
     }
+    private var pendingSearch:(String,UInt64,Double)?
     private func confirm(){
+        if let (q,stamp,time)=pendingSearch {
+            pendingSearch=nil
+            if revision==stamp,clock-time<12 {submit(.type(q))}
+            return
+        }
         guard let (label,view,time)=confirmation,view==revision,clock-time<12 else{confirmation=nil;return}
         confirmation=nil;submit(.tap(label),confirmed:true)
     }
     private func submit(_ cmd:LocalAction,confirmed:Bool=false){
         if cmd == .stop {onHangup?();return}
         guard alive,!moving else{return}
-        busyAt=clock;confirmation=nil
+        busyAt=clock;confirmation=nil;pendingSearch=nil
         if case .tap(let label)=cmd,!confirmed {
             confirmation=(label,revision,clock)
             onAnswer?("للنقر على «\(label)» قل دايف تأكيد خلال ١٢ ثانية أو اكتب تأكيد.")
@@ -176,6 +182,29 @@ private enum LocalVision {
             defer {self.moving=false}
             let gesture:Gesture
             switch cmd {
+            case .left:gesture = .drag(0.8,0.5,0.2,0.5,0.3)
+            case .right:gesture = .drag(0.2,0.5,0.8,0.5,0.3)
+            case .erase:gesture = .erase
+            case .enter:gesture = .enter
+            case .find,.launchTap:
+                let first:Gesture, next:LocalAction
+                if case .find(let q)=cmd {first = .spotlight;next = .type(q)}
+                else if case .launchTap(let name,let label)=cmd {first = .open(name);next = .tap(label)}
+                else {return}
+                guard first.valid,alive,clear?()==true,let perform,(try? await perform(first))==true else{
+                    onAnswer?("تعذّر فتح الوجهة. توقفت.");return
+                }
+                counters["local",default:0]+=1
+                do {try await Task.sleep(for:.milliseconds(1200))} catch {return}
+                let stamp=revision
+                do {try await Task.sleep(for:.milliseconds(350))} catch {return}
+                guard alive,!Task.isCancelled,stamp==revision,clear?()==true else{return}
+                if case .type(let q)=next {
+                    confirmation=nil
+                    pendingSearch=(q,stamp,clock)
+                    onAnswer?("إذا ظهر بحث الآيفون قل دايف تأكيد لكتابة «"+q+"».")
+                } else {moving=false;submit(next)}
+                return
             case .home:gesture = .home
             case .switcher:gesture = .switcher
             case .search:gesture = .spotlight
