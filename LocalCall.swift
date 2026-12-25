@@ -123,11 +123,12 @@ private enum LocalVision {
         input.requiresOnDeviceRecognition=true
         input.shouldReportPartialResults=true
         input.taskHint = .dictation
-        input.contextualStrings=["دايف","ديف","Dive","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
+        input.contextualStrings=["افتح يوتيوب","افتح اليوتيوب","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
         speech=engine;request=input;generation+=1
         let tag=generation
         recognition=engine.recognitionTask(with:input){ [weak self] result,error in
             let words=result?.bestTranscription.formattedString ?? ""
+            let variants=result?.transcriptions.prefix(4).map{$0.formattedString} ?? []
             let finished=result?.isFinal==true
             if !finished && error == nil {
                 Task { @MainActor in
@@ -146,10 +147,11 @@ private enum LocalVision {
             Task { @MainActor in
                 guard let self,self.active,self.generation==tag else{return}
                 self.generation+=1;self.request?.endAudio();self.request=nil;self.recognition=nil
-                if finished {
+                if finished && !words.isEmpty {
                     self.failures=0
-                    self.spoken(words)
-                } else if !self.lastPartial.isEmpty && self.request==nil && LocalGrammar.youtube(self.lastPartial) {
+                    let rescue=["افتح","فتح","شغل","open"].contains(String(LocalGrammar.key(words).split(separator:" ").first ?? "")) && LocalGrammar.parse(words,spoken:true)==nil && !LocalGrammar.isConfirm(words) && variants.contains{LocalGrammar.youtube(LocalGrammar.voiceText($0))}
+                    self.spoken(rescue ? "افتح يوتيوب" : words)
+                } else if !self.lastPartial.isEmpty && self.request==nil && LocalGrammar.youtube(LocalGrammar.voiceText(self.lastPartial)) {
                     self.failures=0
                     self.spoken(self.lastPartial)
                 } else {self.failures+=1}
@@ -162,11 +164,12 @@ private enum LocalVision {
             }
         }
     }
-    func spoken(_ words:String) {
+    func spoken(_ raw:String) {
+        let words=LocalGrammar.voiceText(raw)
         guard active,!words.isEmpty else{return}
         if LocalGrammar.isConfirm(words) {confirm();return}
         guard let intent=LocalGrammar.parse(words,spoken:true) else {
-            feedback?("وصل صوتك، بس ما فهمت الأمر. جرّب جملة قصيرة.");return
+            feedback?("سمعت «\(raw.prefix(65))». ما فهمت الأمر. جرّب افتح يوتيوب.");return
         }
         if intent == .stop {submit(intent);return}
         if foreground?(words)==true {return}

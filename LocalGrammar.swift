@@ -16,6 +16,20 @@ enum LocalGrammar {
         let normalized=key(words).trimmingCharacters(in:.punctuationCharacters)
         return ["تاكيد","دايف تاكيد","ديف تاكيد","confirm","dive confirm"].contains(normalized)
     }
+    static func voiceText(_ input:String)->String {
+        let s=input.components(separatedBy:CharacterSet.controlCharacters.union(CharacterSet(charactersIn:"\u{200B}\u{200E}\u{200F}\u{061C}"))).joined(separator:" ").trimmingCharacters(in:.whitespacesAndNewlines)
+        let tokens=s.split(whereSeparator:{$0.isWhitespace}).map{key(String($0)).trimmingCharacters(in:.punctuationCharacters)}.filter{!$0.isEmpty}
+        var parts=tokens
+        while let word=parts.first,["دايف","ديف","dive","ممكن","لو","سمحت","بدي","ياك","ابي","ابيك","please"].contains(word){parts.removeFirst()}
+        if parts.starts(with:["ا","فتح"]){parts.removeFirst()}
+        guard let verb=parts.first,["افتح","افتحلي","فتح","تفتح","تفتحلي","شغل","شغلي","open","launch"].contains(verb) else{return s}
+        parts.removeFirst()
+        if parts.first=="لي" {parts.removeFirst()}
+        if parts.first=="تطبيق" || parts.first=="برنامج" {parts.removeFirst()}
+        if parts.suffix(2)==["لو","سمحت"] {parts.removeLast(2)}
+        if ["يوتيوب","اليوتيوب","youtube","الyoutube","يوتوب","اليوتوب","يوتيوبب"].contains(parts.joined()) {return "افتح يوتيوب"}
+        return s
+    }
     static func youtube(_ input:String)->Bool {
         let s=key(input).trimmingCharacters(in:.punctuationCharacters)
         let wake=["ديف ","دايف ","dive "].contains{ s.hasPrefix($0) }

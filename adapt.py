@@ -30,7 +30,7 @@ def live(s):
     return s
 edit('FlightLive.swift',live)
 def home(s):
-    s=region(s,'Text(model.brain.routed ?','\n            }','Text("يعمل الصوت وقراءة الشاشة على الجهاز. قل افتح الحاسبة. لإيقاف الجلسة قل دايف توقف.")')
+    s=region(s,'Text(model.brain.routed ?','\n            }','Text("يعمل الصوت وقراءة الشاشة على الجهاز. قل افتح الحاسبة. لإيقاف الجلسة قل توقف.")')
     return s.replace('model.brain.routed ? "Start talking" : "Start Skydive"','"بدء التحكم المحلي"').replace('let Skydive tap','let Dive Offline tap')
 edit('LiveView.swift',home)
 def settings(s):
@@ -122,8 +122,8 @@ def direct(s):
     assert 'LocalGrammar.youtube' in s and s.count('?.reason=')>=4
     return s
 edit('FlightLive.swift',direct)
-edit('LiveView.swift',lambda s:s.replace('Text("Mobile Dive")','Text("Dive Offline · 31")').replace('"I’m listening"','"جلسة التحكم"'))
-edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 29','CURRENT_PROJECT_VERSION: 31'))
+edit('LiveView.swift',lambda s:s.replace('Text("Mobile Dive")','Text("Dive Offline · 32")').replace('"I’m listening"','"جلسة التحكم"'))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 29','CURRENT_PROJECT_VERSION: 32'))
 
 def speechBridge(s):
     return s.replace('        service.valid=', '''        if let local=service as? LocalCall {

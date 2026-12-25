@@ -44,6 +44,12 @@ import Foundation
     precondition(LocalGrammar.parse("انزل",spoken:true) == .down)
     precondition(LocalGrammar.isConfirm("تأكيد."))
     precondition(!LocalGrammar.isConfirm("قل تأكيد"))
-    print("60 checks passed")
+    for sample in ["إفتح، يو تيوب!","فتح اليوتيوب","شغل الـ YouTube","افتحلي تطبيق يوتوب لو سمحت","افتح، YouTube","أفتح لي اليو تيوب"] {
+        precondition(LocalGrammar.youtube(LocalGrammar.voiceText(sample)),sample)
+    }
+    for sample in ["لا تفتح يوتيوب","اكتب افتح يوتيوب","يوتيوب","لا افتح يوتيوب"] {
+        precondition(!LocalGrammar.youtube(LocalGrammar.voiceText(sample)),sample)
+    }
+    print("Voice and command checks passed")
  }
 }
