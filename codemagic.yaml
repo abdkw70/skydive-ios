@@ -8,6 +8,7 @@ workflows:
     scripts:
       - name: Prepare source if this is the overlay branch
         script: |
+          set -eo pipefail
           if [ ! -f iOS/project.yml ]; then
             git clone --no-checkout https://github.com/PallavAg/mobile-dive.git source
             git -C source checkout --detach 9206cf2c2430913df04207a970f7189cb5bb53d7
@@ -16,10 +17,18 @@ workflows:
           fi
       - name: Verify command parsing and build
         script: |
+          set -eo pipefail
           if [ -f source/iOS/project.yml ]; then cd source; fi
           swiftc iOS/App/LocalGrammar.swift "$CM_BUILD_DIR/Checks.swift" -o /tmp/LocalChecks
           /tmp/LocalChecks
-          bash BuildUnsigned.sh
+          if ! xcrun metal -v >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          bash BuildUnsigned.sh > build-output.log 2>&1 || {
+            grep -E 'error:|fatal error|BUILD FAILED' build-output.log | cut -c1-400 | head -40 || true
+            tail -10 build-output.log | cut -c1-250
+            exit 1
+          }
           python3 - <<'PY'
           from zipfile import ZipFile
           import plistlib
