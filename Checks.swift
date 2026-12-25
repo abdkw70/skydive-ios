@@ -50,6 +50,11 @@ import Foundation
     for sample in ["لا تفتح يوتيوب","اكتب افتح يوتيوب","يوتيوب","لا افتح يوتيوب"] {
         precondition(!LocalGrammar.youtube(LocalGrammar.voiceText(sample)),sample)
     }
+    precondition(LocalGrammar.requestText("إعدادات")=="افتح Settings")
+    precondition(LocalGrammar.requestText("ادخل سناب شات")=="افتح Snapchat")
+    precondition(LocalGrammar.videoQuery("افتح يوتيوب وابحث عن سيارات",inVideo:false)=="سيارات")
+    precondition(LocalGrammar.videoQuery("ابحث عن سيارات",inVideo:true)=="سيارات")
+    precondition(LocalGrammar.videoQuery("ابحث عن سيارات",inVideo:false)==nil)
     print("Voice and command checks passed")
  }
 }

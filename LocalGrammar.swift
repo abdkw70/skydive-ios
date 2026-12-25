@@ -180,3 +180,34 @@ struct MenuPrompt {
         return options[index-1]
     }
 }
+
+extension LocalGrammar {
+    static func requestText(_ text:String)->String {
+        let raw=voiceText(text)
+        let k=key(raw).trimmingCharacters(in:.punctuationCharacters)
+        let known=["اعدادات":"Settings","الاعدادات":"Settings","settings":"Settings","سناب":"Snapchat","سناب شات":"Snapchat","سنابشات":"Snapchat","snapchat":"Snapchat","اب ستور":"App Store","ابل ستور":"App Store","الاب ستور":"App Store","app store":"App Store","المتجر":"App Store","اليوتيوب":"YouTube","يوتيوب":"YouTube","يو تيوب":"YouTube","youtube":"YouTube","واتساب":"WhatsApp","الحاسبه":"Calculator","الصور":"Photos","الكاميرا":"Camera","انستغرام":"Instagram","انستا":"Instagram"]
+        if let app=known[k]{return "افتح "+app}
+        for prefix in ["ادخل علي ","ادخل ","روح علي ","روح ل","افتحلي ","افتح لي ","افتح ","شغل "] where k.hasPrefix(prefix) {
+            var name=String(k.dropFirst(prefix.count))
+            if name.hasPrefix("تطبيق "){name=String(name.dropFirst("تطبيق ".count))}
+            if let app=known[name]{return "افتح "+app}
+            if prefix.hasPrefix("ادخل") && !name.isEmpty{return "افتح "+name}
+        }
+        return raw
+    }
+    static func videoQuery(_ input:String,inVideo:Bool)->String? {
+        var s=key(input).trimmingCharacters(in:.punctuationCharacters)
+        for word in ["اليو تيوب","اليوتيوب","يو تيوب","youtube"] {s=s.replacingOccurrences(of:word,with:"يوتيوب")}
+        var video=inVideo
+        for prefix in ["افتح يوتيوب ","ادخل يوتيوب ","يوتيوب "] where s.hasPrefix(prefix) {
+            s=String(s.dropFirst(prefix.count));video=true;break
+        }
+        for prefix in ["وبعدين ","ثم ","و"] where s.hasPrefix(prefix){s=String(s.dropFirst(prefix.count));break}
+        for prefix in ["ابحث في يوتيوب عن ","ابحث علي يوتيوب عن ","ابحث عن ","دور علي ","دور عن ","ابحث ","بحث عن "] where s.hasPrefix(prefix) {
+            guard video || prefix.contains("يوتيوب") else{return nil}
+            let q=String(s.dropFirst(prefix.count))
+            return q.isEmpty ? nil:q
+        }
+        return nil
+    }
+}

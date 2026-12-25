@@ -138,3 +138,100 @@ def speechBridge(s):
         }
         service.valid=''')
 edit('FlightLive.swift',speechBridge)
+with (app/'Bridge.h').open('a') as h:
+    h.write('\nint dive_chat(const char *path,const char *prompt,char *out,int cap);\n')
+def island(s):
+    return s.replace("var connectedAt: Date?", "var connectedAt: Date?\n        var reply:String = \"\"").replace("    func connected() {",'''    func display(_ message:String){
+        guard let current else{return}
+        let state=DiveCallAttributes.ContentState(connectedAt:current.content.state.connectedAt,reply:String(message.prefix(170)))
+        Task {await current.update(.init(state:state,staleDate:nil))}
+    }
+    func connected() {''')
+edit('CallControl.swift',island)
+def widget(s):
+    return s.replace('DynamicIslandExpandedRegion(.trailing) { stop }','''DynamicIslandExpandedRegion(.trailing) { stop }
+                DynamicIslandExpandedRegion(.bottom) {
+                    Text(context.state.reply).font(.subheadline).lineLimit(4).multilineTextAlignment(.trailing)
+                }''').replace('if let start = context.state.connectedAt {','''if !context.state.reply.isEmpty {
+                    Text(String(context.state.reply.prefix(8))).font(.caption2).lineLimit(1)
+                } else if let start = context.state.connectedAt {''').replace('Text("Mobile Dive").font(.headline)','Text("Dive Offline").font(.headline)')
+edit('../Controls/CallButton.swift',widget)
+def conversation(s):
+    s=s.replace('private func speak(_ words:String){if phase == .live {voice.say(words)}}','private func speak(_ words:String){if phase == .live {lastAnswer=words}}')
+    s=s.replace('@Published private(set) var lastAnswer:String?', '''@Published private(set) var lastAnswer:String? {
+        didSet {if let lastAnswer,phase == .live {activity.display(lastAnswer)}}
+    }
+    private var history="", videoMode=false, pendingStore:String?
+    private var answerJob:Task<Void,Never>?
+    private var turn=UUID()
+    private func localRequest(_ raw:String)->Bool {
+        guard phase == .live else{return false}
+        let text=LocalGrammar.requestText(raw)
+        let query=LocalGrammar.videoQuery(raw,inVideo:videoMode)
+        let cmd=LocalGrammar.parse(text,spoken:true)
+        let previous=pendingStore
+        pendingStore=nil
+        let yes=["نعم","اي","ايه","تمام","yes"].contains(LocalGrammar.key(raw).trimmingCharacters(in:.punctuationCharacters))
+        let store=yes ? previous:nil
+        if previous != nil && ["لا","الغاء","no"].contains(LocalGrammar.key(raw)){lastAnswer="ألغيت البحث.";return true}
+        turn=UUID()
+        let currentTurn=turn, token=ticket
+        answerJob?.cancel()
+        if query != nil || store != nil || LocalGrammar.youtube(text) {
+            var link=URLComponents(string:store != nil ? "https://apps.apple.com/kw/search" : (query == nil ? "https://www.youtube.com/" : "https://www.youtube.com/results"))
+            if let q=store ?? query {link?.queryItems=[URLQueryItem(name:store == nil ? "search_query":"term",value:q)]}
+            guard let url=link?.url else{return false}
+            askedAt=now
+            lastAnswer=store != nil ? "أفتح بحث المتجر…" : "أفتح يوتيوب…"
+            Task { @MainActor [weak self] in
+                guard let self,self.ticket==token,self.turn==currentTurn else{return}
+                var ok=await self.app.open(url,options:[.universalLinksOnly:true])
+                guard self.ticket==token,self.turn==currentTurn else{return}
+                if !ok && self.app.applicationState == .active {ok=await self.app.open(url,options:[:])}
+                guard self.ticket==token,self.turn==currentTurn else{return}
+                if !ok && store == nil && query == nil {self.videoMode=true;_=self.session?.say("افتح YouTube");return}
+                self.videoMode=ok && store==nil
+                if !ok {self.lastAnswer="الآيفون رفض الرابط بالخلفية. ارجع لدايف وكرّر الطلب.";self.pendingStore=store;return}
+                self.lastAnswer=store != nil ? "فتحت بحث المتجر. أكّد التنزيل بنفسك." : (query == nil ? "فتحت رابط يوتيوب. شنو بعد؟" : "بحث يوتيوب عن "+(query ?? "")+"، شنو بعد؟")
+            }
+            return true
+        }
+        if case .open = cmd {videoMode=false}
+        if cmd != nil || LocalGrammar.isConfirm(text) {return false}
+        if yes {lastAnswer="ما عندي طلب للتأكيد.";return true}
+        askedAt=now
+        let past=history
+        lastAnswer="أفكّر…"
+        answerJob=Task { [weak self] in
+            let reply=await ModelChoice.shared.answer(raw,history:past)
+            guard let self,!Task.isCancelled,self.ticket==token,self.turn==currentTurn,self.phase == .live else{return}
+            self.history=String((past+"\\nالسؤال: "+raw+"\\nالجواب: "+reply).suffix(500))
+            self.lastAnswer=reply
+        }
+        return true
+    }''')
+    s=region(s,'    @discardableResult func reply(', '        guard session?.say(words)', '''    @discardableResult func reply(_ raw:String)->Bool {
+        guard phase == .live else{return false}
+        if localRequest(raw){return true}
+        let words=LocalGrammar.requestText(raw)
+''')
+    s=s.replace('requested=await driver.resolve(name)','''let bundles=["Settings":"com.apple.Preferences","App Store":"com.apple.AppStore","YouTube":"com.google.ios.youtube","Calculator":"com.apple.calculator"]
+            if let bundle=bundles[name]{requested=bundle}
+            else {requested=await driver.resolve(name)}''').replace('(session as? LocalCall)?.reason="ما لقيت التطبيق بالاسم. جرّب اسمه مثل ما يظهر على الشاشة."','''pendingStore=name
+                (session as? LocalCall)?.reason="ما لقيت "+name+". أبحث عنه بالمتجر؟ قل نعم أو لا."''')
+    s=s.replace('lastApp=requested','''if case .open(let name)=command {lastAnswer="أرسلت طلب فتح "+name+". شنو بعد؟"}
+        lastApp=requested''')
+    s=s.replace('        voice.finish()', '        history="";videoMode=false;pendingStore=nil;answerJob?.cancel();turn=UUID()\n        voice.finish()')
+    s=s.replace('        if fromControl {\n            screen.onPicker','''        if !fromControl && app.applicationState == .active {
+            try? activity.begin { [weak self] in if self?.ticket==id {self?.stop()} }
+        }
+        if fromControl {
+            screen.onPicker''')
+    return s.replace('            local.feedback=', '''            local.assistant={ [weak self] words in
+                guard let self,self.ticket==id else{return false}
+                return self.localRequest(words)
+            }
+            local.feedback=''')
+edit('FlightLive.swift',conversation)
+edit('LiveView.swift',lambda s:s.replace("Dive Offline · 32","Dive Offline · 33"))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 32','CURRENT_PROJECT_VERSION: 33'))

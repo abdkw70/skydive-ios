@@ -40,7 +40,7 @@ struct ModelPanel: View {
     var body: some View {
         VStack(alignment:.leading) {
             Text("Qwen2.5 1.5B • اختياري وتجريبي").font(.headline)
-            Text("دايف ساعدني أغيّر إضاءة الشاشة. يقترح زرًا ظاهرًا واحدًا، وقد يخطئ. لا تُرسل صور الشاشة للنموذج عبر الشبكة.").font(.footnote)
+            Text("للأسئلة والمحادثة المحلية. قد يخطئ. يظهر الرد في النشاط المباشر، حتى على شاشة القفل.").font(.footnote)
             Button(installed ? "حذف النموذج من الجهاز" : "تنزيل النموذج من Hugging Face (١٫١٢ غيغابايت)") {
                 busy=true
                 message=installed ? "جارٍ الحذف" : "جارٍ التنزيل والتحقق. ابقَ داخل التطبيق."
@@ -55,5 +55,17 @@ struct ModelPanel: View {
             if busy {ProgressView()}
             Text(message).font(.footnote)
         }
+    }
+}
+
+extension ModelChoice {
+    func answer(_ question:String,history:String)->String {
+        guard FileManager.default.fileExists(atPath:Self.url.path) else{return "للأسئلة العامة نزّل نموذج Qwen مرة واحدة من إعدادات دايف."}
+        let clean={ (v:String) in v.replacingOccurrences(of:"<|",with:"").replacingOccurrences(of:"|>",with:"") }
+        let prompt="<|im_start|>system\nأجب بالعربية باختصار. أنت مساعد محلي بلا إنترنت. لا تدّع تنفيذ أي إجراء.\n<|im_end|>\n<|im_start|>user\n"+clean(String(history.suffix(350)))+"\n"+clean(String(question.prefix(350)))+"<|im_end|>\n<|im_start|>assistant\n"
+        var buffer=[CChar](repeating:0,count:2048)
+        let n=dive_chat(Self.url.path,prompt,&buffer,2048)
+        let result=String(decoding:buffer.prefix(Int(n)).map{UInt8(bitPattern:$0)},as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+        return result.isEmpty ? "ما قدرت أجهز الرد محليًا. جرّب سؤال أقصر." : result
     }
 }

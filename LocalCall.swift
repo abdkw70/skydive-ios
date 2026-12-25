@@ -62,6 +62,7 @@ private enum LocalVision {
     private var silence:Task<Void,Never>?
     private var retry:Task<Void,Never>?
     var foreground:((String)->Bool)?
+    var assistant:((String)->Bool)?
     var feedback:((String)->Void)?
     var reason:String?
     private var action:Task<Void,Never>?
@@ -165,7 +166,8 @@ private enum LocalVision {
         }
     }
     func spoken(_ raw:String) {
-        let words=LocalGrammar.voiceText(raw)
+        if assistant?(raw)==true {return}
+        let words=LocalGrammar.requestText(raw)
         guard active,!words.isEmpty else{return}
         if LocalGrammar.isConfirm(words) {confirm();return}
         guard let intent=LocalGrammar.parse(words,spoken:true) else {

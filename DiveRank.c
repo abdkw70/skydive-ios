@@ -48,3 +48,36 @@ int main(int argc,char **argv){
     return n<0;
 }
 #endif
+
+// Short, CPU-only conversational replies. Never interpreted as device actions.
+int dive_chat(const char *path,const char *prompt,char *out,int cap) {
+    if(!path||!prompt||!out||cap<2) return 0;
+    pthread_once(&init_once,llama_backend_init);
+    struct llama_model_params mp=llama_model_default_params();
+    mp.n_gpu_layers=0;
+    struct llama_model *m=llama_model_load_from_file(path,mp);
+    if(!m)return 0;
+    const struct llama_vocab *v=llama_model_get_vocab(m);
+    struct llama_context_params cp=llama_context_default_params();
+    cp.n_ctx=1024;cp.n_batch=1024;cp.n_ubatch=128;cp.n_threads=3;cp.n_threads_batch=3;
+    struct llama_context *ctx=llama_init_from_model(m,cp);
+    llama_token tokens[1024];
+    int n=llama_tokenize(v,prompt,(int)strlen(prompt),tokens,1024,false,true),used=0;
+    if(ctx && n>0 && n<=920 && !llama_decode(ctx,llama_batch_get_one(tokens,n))){
+        for(int i=0;i<96;i++){
+            float *scores=llama_get_logits_ith(ctx,-1);
+            if(!scores)break;
+            llama_token best=0;
+            for(int j=1;j<llama_vocab_n_tokens(v);j++)if(scores[j]>scores[best])best=j;
+            if(llama_vocab_is_eog(v,best))break;
+            int len=llama_token_to_piece(v,best,out+used,cap-used-1,0,false);
+            if(len<=0||used+len>=cap)break;
+            used+=len;
+            if(llama_decode(ctx,llama_batch_get_one(&best,1)))break;
+        }
+    }
+    out[used]=0;
+    if(ctx)llama_free(ctx);
+    llama_model_free(m);
+    return used;
+}
