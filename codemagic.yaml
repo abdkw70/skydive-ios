@@ -4,7 +4,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
-      xcode: latest
+      xcode: "27.3"
     scripts:
       - name: Prepare source if this is the overlay branch
         script: |
@@ -20,6 +20,21 @@ workflows:
           swiftc iOS/App/LocalGrammar.swift "$CM_BUILD_DIR/Checks.swift" -o /tmp/LocalChecks
           /tmp/LocalChecks
           bash BuildUnsigned.sh
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          import plistlib
+          with ZipFile("DiveOffline-unsigned.ipa") as z:
+              root="Payload/DiveOffline.app/"
+              app=plistlib.loads(z.read(root+"Info.plist"))
+              assert app["CFBundleIdentifier"]=="io.github.abdkw70.diveoffline"
+              assert z.getinfo(root+app["CFBundleExecutable"]).file_size>0
+              extensions=[n for n in z.namelist() if n.startswith(root+"PlugIns/") and n.endswith(".appex/Info.plist")]
+              assert len(extensions)==2,extensions
+              for n in extensions:
+                  ext=plistlib.loads(z.read(n))
+                  assert z.getinfo(n.rsplit("/",1)[0]+"/"+ext["CFBundleExecutable"]).file_size>0
+              assert z.getinfo(root+"Frameworks/llama.framework/llama").file_size>0
+          PY
     artifacts:
       - DiveOffline-unsigned.ipa
       - source/DiveOffline-unsigned.ipa
