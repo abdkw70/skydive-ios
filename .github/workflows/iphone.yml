@@ -26,10 +26,25 @@ jobs:
         with:
           name: DiveOfflineSource
           path: /tmp/DiveOffline.tar.gz
+  check-ios-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          curl -fLsS --retry 2 https://github.com/ggml-org/llama.cpp/releases/download/b5046/llama-b5046-xcframework.zip -o llama.zip
+          echo "c19be78b5f00d8d29a25da41042cb7afa094cbf6280a225abe614b03b20029ab  llama.zip" | sha256sum -c -
+          unzip -q llama.zip -d sdk
+          find sdk -name 'llama.h'
+          hdr=$(find sdk -name 'llama.h' -path '*/ios-arm64/*' -print -quit)
+          test -n "$hdr"
+          cc -I"$(dirname "$hdr")" -fsyntax-only DiveRank.c
+          swiftc -frontend -parse ModelChoice.swift LocalCall.swift LocalGrammar.swift
   iphone:
     needs: prepare
     if: "!contains(github.event.head_commit.message, '[planner-test]')"
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/download-artifact@v4
@@ -48,6 +63,7 @@ jobs:
           export PATH="$(rustup which cargo | xargs dirname):$PATH"
           FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
           xcodebuild -project build/TestFlight/src/MobileDive.xcodeproj -scheme MobileDive -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$PWD/products" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          test -x products/Build/Products/Release-iphoneos/MobileDive.app/MobileDive
           mkdir Payload
           ditto products/Build/Products/Release-iphoneos/MobileDive.app Payload/DiveOffline.app
           ditto -c -k --keepParent Payload DiveOffline-unsigned.ipa
