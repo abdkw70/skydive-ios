@@ -15,6 +15,12 @@ import Foundation
     precondition(LocalGrammar.unique("التالي",["إلغاء","التالي"])==1)
     precondition(LocalGrammar.unique("7",["٧","7"])==nil)
     precondition(LocalGrammar.unique("ارسال",["إرسال الآن"])==nil)
-    print("25 checks passed")
+    precondition(LocalGrammar.unique("الإعدادات",["Settings","Search"])==0)
+    precondition(LocalGrammar.unique("بحث",["بحث","Search"])==nil)
+    precondition(LocalGrammar.unique("حذف",["Delete"])==nil)
+    precondition(LocalGrammar.parse("دايف ممكن تفتحلي تطبيق الصور",spoken:true) == .open("Photos"))
+    precondition(LocalGrammar.parse("دايف بدي ياك تضغط على البحث",spoken:true) == .tap("البحث"))
+    precondition(LocalGrammar.parse("دايف اكتبلي مرحبا",spoken:true) == .type("مرحبا"))
+    print("31 checks passed")
  }
 }

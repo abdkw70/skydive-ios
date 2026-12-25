@@ -19,7 +19,13 @@ enum LocalGrammar {
             parts.removeFirst()
         }
         guard !parts.isEmpty else {return nil}
-        let verb=key(parts.removeFirst())
+        while let first=parts.first, ["ممكن","لو","سمحت","ابي","ابيك","بدي","ياك","please","لي"].contains(key(first)) {parts.removeFirst()}
+        guard !parts.isEmpty else{return nil}
+        var verb=key(parts.removeFirst())
+        let forms=["افتحلي":"افتح","تفتح":"افتح","تفتحلي":"افتح","شغلي":"شغل","اضغطلي":"اضغط","تضغط":"اضغط","تكبس":"اكبس","اكتبلي":"اكتب","تكتب":"اكتب","ابحثلي":"ابحث","تبحث":"ابحث","دورلي":"دور"]
+        verb=forms[verb] ?? verb
+        if let first=parts.first, key(first)=="لي",verb != "اكتب" {parts.removeFirst()}
+        if verb=="افتح",let first=parts.first,["تطبيق","برنامج"].contains(key(first)){parts.removeFirst()}
         let raw=parts.joined(separator:" ")
         let value=raw.trimmingCharacters(in: CharacterSet(charactersIn:"،.!؟?"))
         let normalized=key(value)
@@ -70,7 +76,11 @@ enum LocalGrammar {
         return nil
     }
     static func unique(_ label:String, _ items:[String]) -> Int? {
-        let indices=items.indices.filter{key(items[$0]) == key(label)}
+        let groups=[["الاعدادات","settings"],["بحث","البحث","search"],["الصور","photos"],["الكاميرا","camera"],["عام","general"],["الشاشه والسطوع","display & brightness"],["تسهيلات الاستخدام","accessibility"],["الملاحظات","notes"],["الخرائط","maps"],["المكتبه","library"],["الرئيسيه","home"],["الحاسبه","calculator"],["الاشعارات","notifications"],["الخصوصيه والامن","privacy & security"]]
+        let target=key(label)
+        guard !target.isEmpty else{return nil}
+        let accepted=groups.first{$0.contains(target)} ?? [target]
+        let indices=items.indices.filter{accepted.contains(key(items[$0]))}
         return indices.count==1 ? indices[0] : nil
     }
 }
