@@ -8,7 +8,7 @@ import Foundation
       ("دايف افتح الحاسبة",.open("Calculator")),("ديف اضغط على ٧",.tap("7")),
       ("ديف اضغط سبعة",.tap("7")),("Dive TAP SEVEN",.tap("7")),("دايف اكتب أهلا فيك",.type("أهلا فيك")),
       ("Dive scroll down",.down),("ديف أرجع",.back),("ديف ارجع",.back),("ديف الرئيسية",.home),
-      ("ديف توقف",.stop),("ديف افتح",nil),("اضغط حذف",nil),("ديف اكتب",nil),("Dive",nil),
+      ("ديف توقف",.stop),("ديف افتح",nil),("اضغط حذف",.tap("حذف")),("ديف اكتب",nil),("Dive",nil),
       ("ديف اكتب "+String(repeating:"س",count:65),nil),("ديف اضغط على التالي",.tap("التالي"))]
     for (input,want) in samples {precondition(LocalGrammar.parse(input,spoken:true)==want,input)}
     precondition(LocalGrammar.parse("افتح واتساب",spoken:false) == .open("WhatsApp"))
@@ -38,6 +38,12 @@ import Foundation
     precondition(LocalGrammar.parse("دايف ساعدني أغير الإضاءة",spoken:true) == .suggest("أغير الإضاءة"))
     for cmd in ["افتح يوتيوب","افتح اليوتيوب","دايف افتح يو تيوب","افتح تطبيق YouTube","open youtube."] {precondition(LocalGrammar.youtube(cmd),cmd)}
     for cmd in ["اكتب افتح يوتيوب","افتح يوتيوب واضغط بحث","افتح يوتيوب مزيف","افتح يوتيوب ثم احذف"] {precondition(!LocalGrammar.youtube(cmd),cmd)}
-    print("54 checks passed")
+    precondition(LocalGrammar.parse("افتح يوتيوب",spoken:true) == .open("YouTube"))
+    precondition(LocalGrammar.parse("افتح اليوتيوب.",spoken:true) == .open("YouTube"))
+    precondition(LocalGrammar.parse("افتح الحاسبة",spoken:true) == .open("Calculator"))
+    precondition(LocalGrammar.parse("انزل",spoken:true) == .down)
+    precondition(LocalGrammar.isConfirm("تأكيد."))
+    precondition(!LocalGrammar.isConfirm("قل تأكيد"))
+    print("60 checks passed")
  }
 }

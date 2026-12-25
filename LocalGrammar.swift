@@ -12,6 +12,10 @@ enum LocalGrammar {
             return ["أ":"ا","إ":"ا","آ":"ا","ى":"ي","ة":"ه"][String(c)] ?? String(c)
         }.joined().split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
     }
+    static func isConfirm(_ words:String)->Bool {
+        let normalized=key(words).trimmingCharacters(in:.punctuationCharacters)
+        return ["تاكيد","دايف تاكيد","ديف تاكيد","confirm","dive confirm"].contains(normalized)
+    }
     static func youtube(_ input:String)->Bool {
         let s=key(input).trimmingCharacters(in:.punctuationCharacters)
         let wake=["ديف ","دايف ","dive "].contains{ s.hasPrefix($0) }
@@ -20,9 +24,11 @@ enum LocalGrammar {
     }
     static func parse(_ input:String, spoken:Bool) -> LocalAction? {
         var parts=input.split(whereSeparator:{$0.isWhitespace}).map(String.init)
-        if spoken {
-            guard let first=parts.first, ["ديف","دايف","dive"].contains(key(first).trimmingCharacters(in:.punctuationCharacters)) else {return nil}
+        if let first=parts.first,["ديف","دايف","dive"].contains(key(first).trimmingCharacters(in:.punctuationCharacters)) {
             parts.removeFirst()
+        }
+        if spoken,let last=parts.last {
+            parts[parts.count-1]=last.trimmingCharacters(in:CharacterSet(charactersIn:"،.!؟?"))
         }
         guard !parts.isEmpty else {return nil}
         while let first=parts.first, ["ممكن","لو","سمحت","ابي","ابيك","بدي","ياك","please","لي"].contains(key(first)) {parts.removeFirst()}

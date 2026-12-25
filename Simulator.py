@@ -9,12 +9,12 @@ channel=read('Channel')
 proto=read('PhoneCall').split('extension PhoneSession:')[0].replace('extension SoloAudio: VoiceInput {}','')
 call=read('LocalCall')
 call=call[call.index('@MainActor final class LocalCall'):]
-call=call[:call.index('    private var speech:')]+call[call.index('    var reason:'):]
+call=call[:call.index('    private var lastPartial=')]+call[call.index('    var foreground:'):]
 call=call[:call.index('        silence?.cancel()')]+'''        action?.cancel();mic.stop();screen=nil;confirmation=nil
     }
 '''+call[call.index('    func fence()'):]
 call=call[:call.index('    func arm()')]+'''    func arm(){armed=true}
-'''+call[call.index('    func say('):]
+'''+call[call.index('    func spoken('):]
 mocks="""
 actor ModelChoice {static let shared=ModelChoice();func choose(_ prompt:String,count:Int)->Int {2}}
 class GlideAccount {}
@@ -98,9 +98,20 @@ enum ScreenPatch {
     camera.latestFrame=FakeFrame(page:3)
     _=call.say("تأكيد");try await pause()
     precondition(actions.count==14)
+    var direct=false
+    call.foreground={ words in direct=LocalGrammar.youtube(words);return direct }
+    call.spoken("افتح يوتيوب")
+    precondition(direct && actions.count==14)
+    call.foreground=nil
+    call.spoken("افتح يوتيوب");try await pause()
+    precondition(actions.last == .open("YouTube") && actions.count==15)
+    call.spoken("اضغط سبعة");try await pause()
+    precondition(actions.count==15)
+    call.spoken("تأكيد");try await pause()
+    precondition(actions.last == .tap(0.2,0.3) && actions.count==16)
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
-    precondition(!call.alive && actions.count==14)
+    precondition(!call.alive && actions.count==16)
     print("Simulated dispatch, confirmation, view change, blocked controls, and close passed")
  }
 }

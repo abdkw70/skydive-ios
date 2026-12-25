@@ -30,7 +30,7 @@ def live(s):
     return s
 edit('FlightLive.swift',live)
 def home(s):
-    s=region(s,'Text(model.brain.routed ?','\n            }','Text("يعمل الصوت وقراءة الشاشة على الجهاز. قل دايف افتح الحاسبة. لإيقاف الجلسة قل دايف توقف.")')
+    s=region(s,'Text(model.brain.routed ?','\n            }','Text("يعمل الصوت وقراءة الشاشة على الجهاز. قل افتح الحاسبة. لإيقاف الجلسة قل دايف توقف.")')
     return s.replace('model.brain.routed ? "Start talking" : "Start Skydive"','"بدء التحكم المحلي"').replace('let Skydive tap','let Dive Offline tap')
 edit('LiveView.swift',home)
 def settings(s):
@@ -50,8 +50,8 @@ private struct LocalPreferences: View {
                 Text("عربي").tag("ar-SA")
                 Text("English").tag("en-US")
             }.pickerStyle(.segmented)
-            Text("دايف افتح الحاسبة • دايف انزل • دايف ارجع • دايف اكتب مرحبا").font(.subheadline)
-            Text("دايف اضغط سبعة، ثم دايف تأكيد خلال ١٢ ثانية. يتطلب الصوت دعم اللغة على الجهاز.").font(.footnote)
+            Text("افتح يوتيوب • انزل • ارجع • اكتب مرحبا").font(.subheadline)
+            Text("اضغط سبعة، ثم تأكيد خلال ١٢ ثانية. يتطلب الصوت دعم اللغة على الجهاز.").font(.footnote)
         }.padding()
     }
 }
@@ -122,5 +122,19 @@ def direct(s):
     assert 'LocalGrammar.youtube' in s and s.count('?.reason=')>=4
     return s
 edit('FlightLive.swift',direct)
-edit('LiveView.swift',lambda s:s.replace('Text("Mobile Dive")','Text("Dive Offline · 30")').replace('"I’m listening"','"أسمعك"'))
-edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 29','CURRENT_PROJECT_VERSION: 30'))
+edit('LiveView.swift',lambda s:s.replace('Text("Mobile Dive")','Text("Dive Offline · 31")').replace('"I’m listening"','"جلسة التحكم"'))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 29','CURRENT_PROJECT_VERSION: 31'))
+
+def speechBridge(s):
+    return s.replace('        service.valid=', '''        if let local=service as? LocalCall {
+            local.feedback={ [weak self] message in
+                guard let self,self.ticket==id else{return}
+                self.lastAnswer=message
+            }
+            local.foreground={ [weak self] words in
+                guard let self,self.ticket==id,self.app.applicationState == .active else{return false}
+                return self.reply(words)
+            }
+        }
+        service.valid=''')
+edit('FlightLive.swift',speechBridge)

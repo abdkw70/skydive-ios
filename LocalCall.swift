@@ -55,11 +55,14 @@ private enum LocalVision {
     private var active=false, armed=false, moving=false
     private var revision:UInt64=0, generation=0, failures=0
     private weak var screen:PhoneCapture?
+    private var lastPartial=""
     private var speech:SFSpeechRecognizer?
     private var recognition:SFSpeechRecognitionTask?
     private var request:SFSpeechAudioBufferRecognitionRequest?
     private var silence:Task<Void,Never>?
     private var retry:Task<Void,Never>?
+    var foreground:((String)->Bool)?
+    var feedback:((String)->Void)?
     var reason:String?
     private var action:Task<Void,Never>?
     private var proposalFrame:[UInt8]?
@@ -106,16 +109,21 @@ private enum LocalVision {
     }
     private func listen(){
         guard active,armed else{return}
+        lastPartial=""
         let locale=UserDefaults.standard.string(forKey:"offline.locale") ?? "ar-SA"
-        guard SFSpeechRecognizer.authorizationStatus() == .authorized,
-              let engine=SFSpeechRecognizer(locale:Locale(identifier:locale)),engine.supportsOnDeviceRecognition else {
-            onAnswer?("التعرّف المحلي غير متاح. جرّب الإنجليزية في الإعدادات أو اكتب أمرًا.");return
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+            feedback?("فعّل إذن التعرف على الكلام من إعدادات الخصوصية للآيفون.");return
         }
+        let choices=locale.hasPrefix("ar") ? [locale,"ar-KW","ar-SA","ar-AE","ar-EG"] : [locale]
+        guard let engine=choices.compactMap({SFSpeechRecognizer(locale:Locale(identifier:$0))}).first(where:{$0.supportsOnDeviceRecognition && $0.isAvailable}) else {
+            feedback?("التعرف المحلي غير متاح لهذه اللغة. استخدم مايك لوحة المفاتيح ثم اضغط الإرسال أو اختر الإنجليزية.");return
+        }
+        if failures==0 && generation==0 {feedback?("الاستماع المحلي جاهز. تقدر تتكلم بدون كلمة دايف.")}
         let input=SFSpeechAudioBufferRecognitionRequest()
         input.requiresOnDeviceRecognition=true
         input.shouldReportPartialResults=true
-        input.taskHint = .confirmation
-        input.contextualStrings=["دايف","ديف","Dive","الحاسبة","اضغط","افتح"]
+        input.taskHint = .dictation
+        input.contextualStrings=["دايف","ديف","Dive","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
         speech=engine;request=input;generation+=1
         let tag=generation
         recognition=engine.recognitionTask(with:input){ [weak self] result,error in
@@ -124,6 +132,8 @@ private enum LocalVision {
             if !finished && error == nil {
                 Task { @MainActor in
                     guard let self, self.active,self.generation==tag else{return}
+                    guard !words.isEmpty,words != self.lastPartial else{return}
+                    self.lastPartial=words
                     self.silence?.cancel()
                     self.silence=Task { [weak self] in
                         do {try await Task.sleep(for:.milliseconds(850))} catch {return}
@@ -138,20 +148,34 @@ private enum LocalVision {
                 self.generation+=1;self.request?.endAudio();self.request=nil;self.recognition=nil
                 if finished {
                     self.failures=0
-                    if LocalGrammar.key(words)=="دايف تاكيد" || LocalGrammar.key(words)=="ديف تاكيد" || words.lowercased()=="dive confirm" {self.confirm()}
-                    else if let intent=LocalGrammar.parse(words,spoken:true){self.submit(intent)}
+                    self.spoken(words)
+                } else if !self.lastPartial.isEmpty && self.request==nil && LocalGrammar.youtube(self.lastPartial) {
+                    self.failures=0
+                    self.spoken(self.lastPartial)
                 } else {self.failures+=1}
-                if self.failures>4 {self.onAnswer?("تعذر الاستماع محليًا. استخدم أمرًا مكتوبًا.");return}
+                if self.failures==3 {self.feedback?("ما وصل كلام واضح. تأكد من المايك أو استخدم إملاء لوحة المفاتيح.")}
+                if self.failures>12 {self.feedback?("توقف التعرف الصوتي. أعد الجلسة أو استخدم الكتابة.");return}
                 self.retry=Task { [weak self] in
-                    do {try await Task.sleep(for:.milliseconds(finished ? 180:900))}catch{return}
+                    do {try await Task.sleep(for:.milliseconds(finished ? 180:((self?.failures ?? 0)>3 ? 3500:900)))}catch{return}
                     self?.listen()
                 }
             }
         }
     }
+    func spoken(_ words:String) {
+        guard active,!words.isEmpty else{return}
+        if LocalGrammar.isConfirm(words) {confirm();return}
+        guard let intent=LocalGrammar.parse(words,spoken:true) else {
+            feedback?("وصل صوتك، بس ما فهمت الأمر. جرّب جملة قصيرة.");return
+        }
+        if intent == .stop {submit(intent);return}
+        if foreground?(words)==true {return}
+        guard alive else {feedback?("ارجع للشاشة الرئيسية وخلي المايك ومشاركة الشاشة شغالين.");return}
+        submit(intent)
+    }
     func say(_ text:String)->Bool {
         let cmd=LocalGrammar.parse(text,spoken:false)
-        let yes=["تاكيد","confirm"].contains(LocalGrammar.key(text))
+        let yes=LocalGrammar.isConfirm(text)
         guard active,cmd != nil || yes else{return false}
         Task { [weak self] in
             guard let self else{return}
@@ -188,7 +212,7 @@ private enum LocalVision {
         case .tap(let name):
             route=(goal,seen,outline)
             confirmation=(name,stamp,clock)
-            onAnswer?("الخطوة التالية «"+name+"». قل دايف تأكيد للنقر.")
+            onAnswer?("الخطوة التالية «"+name+"». قل تأكيد للنقر.")
         }
     }
     private var pendingSearch:(String,UInt64,Double)?
@@ -211,7 +235,7 @@ private enum LocalVision {
         reason=nil;busyAt=clock;confirmation=nil;pendingSearch=nil
         if case .tap(let label)=cmd,!confirmed {
             confirmation=(label,revision,clock)
-            onAnswer?("للنقر على «\(label)» قل دايف تأكيد خلال ١٢ ثانية أو اكتب تأكيد.")
+            onAnswer?("للنقر على «\(label)» قل تأكيد خلال ١٢ ثانية أو اكتب تأكيد.")
             return
         }
         let view=revision
@@ -238,7 +262,7 @@ private enum LocalVision {
                 }
                 proposalFrame=original
                 confirmation=(name,view,clock)
-                onAnswer?("أقترح «"+name+"». إذا مناسب، قل دايف تأكيد.")
+                onAnswer?("أقترح «"+name+"». إذا مناسب، قل تأكيد.")
                 return
             case .route(let goal):
                 guard let perform,alive,clear?()==true,(try? await perform(.open("Settings")))==true else{return}
@@ -255,7 +279,7 @@ private enum LocalVision {
                     guard !outline.isEmpty,!ScreenPatch.differs(outline,ScreenPatch.outline(fresh)) else{onAnswer?("تغيرت الشاشة فتوقفت.");return}
                     if result.0 != nil {
                         confirmation=(label,revision,clock)
-                        onAnswer?("لقيت «"+label+"». للنقر قل دايف تأكيد.")
+                        onAnswer?("لقيت «"+label+"». للنقر قل تأكيد.")
                         return
                     }
                     guard result.1,step<4 else{onAnswer?("توقفت بدون نقرة. ما لقيت هدف واضح وفريد.");return}
@@ -289,7 +313,7 @@ private enum LocalVision {
                 if case .type(let q)=next {
                     confirmation=nil
                     pendingSearch=(q,stamp,clock)
-                    onAnswer?("إذا ظهر بحث الآيفون قل دايف تأكيد لكتابة «"+q+"».")
+                    onAnswer?("إذا ظهر بحث الآيفون قل تأكيد لكتابة «"+q+"».")
                 } else {moving=false;submit(next)}
                 return
             case .home:gesture = .home
