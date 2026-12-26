@@ -31,7 +31,7 @@ enum LocalVision {
     default:return ["About","Model Name","Model Number"]
     }
  }
- static func scan(_ label:String,image:FakeFrame)->(CGPoint?,Bool){image.page==1 ? (CGPoint(x:0.2,y:0.3),false):(nil,true)}
+ static func scan(_ label:String,image:FakeFrame)->(CGPoint?,Bool){image.page==1 || labels(image).contains(label) ? (CGPoint(x:0.2,y:0.3),false):(nil,true)}
  static func locate(_ label:String,image:FakeFrame)->CGPoint? {["7","General","About"].contains(label) ? CGPoint(x:0.2,y:0.3) : nil}}
 enum ScreenPatch {
  static func outline(_ image:FakeFrame)->[UInt8]{[image.page]}
