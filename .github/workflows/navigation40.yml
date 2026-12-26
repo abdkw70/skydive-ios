@@ -1,0 +1,77 @@
+name: Dive 40 navigation
+on:
+  push:
+    branches: [dive40-mac-test]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: swift:6.4.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swiftc LocalGrammar.swift Checks.swift -o /tmp/check && /tmp/check
+      - run: if test -f LocalCall.swift; then swiftc -frontend -parse LocalCall.swift; fi
+      - uses: actions/checkout@v4
+        with:
+          repository: PallavAg/mobile-dive
+          ref: 9206cf2c2430913df04207a970f7189cb5bb53d7
+          path: source
+          persist-credentials: false
+      - run: |
+          command -v python3 || (apt-get update -qq && apt-get install -y --no-install-recommends python3)
+          python3 adapt.py source
+          swiftc -frontend -parse source/iOS/App/*.swift
+          python3 Simulator.py source
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [commands, simulator]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PallavAg/mobile-dive
+          ref: 9206cf2c2430913df04207a970f7189cb5bb53d7
+          path: source
+          persist-credentials: false
+      - name: Prepare iOS sources
+        run: |
+          xcodebuild -version
+          python3 adapt.py source
+          cp BuildUnsigned.sh source/
+      - name: Swift and simulated screen interactions
+        if: matrix.task == 'commands'
+        run: |
+          swiftc -frontend -parse source/iOS/App/*.swift
+          swiftc LocalGrammar.swift Checks.swift -o /tmp/check
+          /tmp/check
+          python3 Simulator.py source
+      - name: iPhone simulator
+        if: matrix.task == 'simulator'
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          ID=$(python3 -c 'import json; print(next(d["udid"] for k,v in sorted(json.load(open("devices.json"))["devices"].items(),reverse=True) if "iOS-" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl getenv "$ID" SIMULATOR_DEVICE_NAME
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.argv=["Simulator.py","source"]
+          exec(Path("Simulator.py").read_text().split("    subprocess.run(")[0]+"    Path('Dispatch.swift').write_text(main.read_text())")
+          PY
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator source/iOS/App/LocalGrammar.swift Checks.swift -o /tmp/grammar
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator -parse-as-library Dispatch.swift -o /tmp/dispatch-test
+          xcrun simctl spawn "$ID" /tmp/grammar
+          xcrun simctl spawn "$ID" /tmp/dispatch-test
+          echo "Arabic commands and simulated gesture dispatch passed on iPhone Simulator"
+

@@ -2,6 +2,7 @@ name: Dive 40 Mac
 on:
   push:
     branches: [dive40-mac-test]
+    paths-ignore: ['Simulator.py','.github/workflows/navigation40.yml','.github/workflows/mac40.yml']
 permissions:
   contents: read
 jobs:
@@ -90,3 +91,4 @@ jobs:
           echo '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  model.gguf' | shasum -a 256 -c -
           python3 RankTest.py 2>inference.log | tee scores.txt
           grep 'Correct: 6 / 6' scores.txt
+

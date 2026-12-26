@@ -133,12 +133,24 @@ controller=Path(__file__).with_name("Run39.swift").read_text()
 controller=controller.replace("private func execute39","func execute39")
 controller=controller[:controller.index('                    if step=="SCREEN"')] + controller[controller.index('                    if step=="DOWN"'):]
 controller=controller.replace('try await Task.sleep(for:.milliseconds(ms))','await Task.yield()')
+controller+="\n"+Path(__file__).with_name("Navigate40.swift").read_text().replace("private func navigate40","func navigate40")
 vision=read("Screen39")
 vision='enum Screen39 { static func shutter(_ image:CGImage)->CGPoint? {nil}\n'+vision[vision.index('    static func point('):]
 stub=r'''
 typealias CGImage=[(String,CGPoint,Float)]
+actor ModelChoice {
+    static let shared=ModelChoice()
+    func choose(_ goal:String,count:Int) async ->Int {
+        try? await Task.sleep(for:.milliseconds(300))
+        return 1
+    }
+}
 enum LocalVision {
     static func read(_ image:CGImage)->CGImage{image}
+    static func locate(_ label:String,image:CGImage)->CGPoint? {
+        guard let i=LocalGrammar.unique(label,labels(image)) else{return nil}
+        return image[i].1
+    }
     static func labels(_ image:CGImage)->[String]{image.map{$0.0}}
 }
 enum ScreenFrame { static func hasContrast(_ image:CGImage)->Bool{!image.isEmpty} }
@@ -172,6 +184,16 @@ func line(_ name:String,_ x:Double,_ y:Double)->(String,CGPoint,Float){(name,CGP
         if case .tap=action,keyboard {capture?.latestFrame=[line("Search",0.4,0.2),line("123",0.1,0.83)]}
         return true
     }
+    func navigateTest(_ goal:String,_ lines:CGImage,change:Bool=false) async {
+        trace=[];capture?.latestFrame=lines;keyboard=false
+        navigate40(goal)
+        if change {
+            try? await Task.sleep(for:.milliseconds(520))
+            revision+=1
+            capture?.latestFrame=[]
+        }
+        await answerJob?.value
+    }
     func test(_ text:String,_ lines:CGImage) async {
         trace=[];app=UI();lastApp=nil;lastAnswer=nil
         capture?.latestFrame=lines
@@ -182,6 +204,16 @@ func line(_ name:String,_ x:Double,_ y:Double)->(String,CGPoint,Float){(name,CGP
 @main struct Run {
     @MainActor static func main()async {
         let f=FlightLive()
+        let battery=line("البطارية",0.35,0.25)
+        await f.navigateTest("البطاريه",[battery])
+        precondition(f.trace == [.tap(0.35,0.25)])
+        await f.navigateTest("البطاريه",[battery,battery])
+        precondition(f.trace.isEmpty)
+        await f.navigateTest("مساحه التخزين",[line("General",0.4,0.3)],change:true)
+        precondition(f.trace.isEmpty)
+        await f.navigateTest("ارسال",[line("Send",0.4,0.3)])
+        precondition(f.trace.isEmpty)
+        print("Navigation: exact, duplicate, stale and disallowed targets checked")
         let field=[line("Search",0.3,0.21)]
         await f.test("افتح سفاري وابحث عن برج الكويت",[])
         let web=URLComponents(url:f.app.url!,resolvingAgainstBaseURL:false)!
