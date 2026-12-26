@@ -106,7 +106,7 @@ enum ScreenPatch {
     call.spoken("افتح يوتيوب");try await pause()
     precondition(actions.last == .open("YouTube") && actions.count==15)
     call.spoken("اضغط سبعة");try await pause()
-    precondition(actions.count==15)
+    precondition(actions.count==16 && actions.last == .tap(0.2,0.3))
     call.spoken("تأكيد");try await pause()
     precondition(actions.last == .tap(0.2,0.3) && actions.count==16)
     camera.latestFrame=FakeFrame(page:2)

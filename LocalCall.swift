@@ -131,7 +131,7 @@ enum LocalVision {
         input.requiresOnDeviceRecognition=true
         input.shouldReportPartialResults=true
         input.taskHint = .dictation
-        input.contextualStrings=["افتح يوتيوب","افتح اليوتيوب","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
+        input.contextualStrings=["افتح يوتيوب","افتح اليوتيوب","ادخل اليوتيوب","ابحث لي عن","افتح YouTube","يو تيوب","انقر على","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
         speech=engine;request=input;generation+=1
         let tag=generation
         recognition=engine.recognitionTask(with:input){ [weak self] result,error in
@@ -145,7 +145,7 @@ enum LocalVision {
                     self.lastPartial=words
                     self.silence?.cancel()
                     self.silence=Task { [weak self] in
-                        do {try await Task.sleep(for:.milliseconds(850))} catch {return}
+                        do {try await Task.sleep(for:.milliseconds(700))} catch {return}
                         guard let self,self.generation==tag else{return}
                         self.request?.endAudio();self.request=nil
                     }
@@ -157,16 +157,16 @@ enum LocalVision {
                 self.generation+=1;self.request?.endAudio();self.request=nil;self.recognition=nil
                 if finished && !words.isEmpty {
                     self.failures=0
-                    let rescue=["افتح","فتح","شغل","open"].contains(String(LocalGrammar.key(words).split(separator:" ").first ?? "")) && LocalGrammar.parse(words,spoken:true)==nil && !LocalGrammar.isConfirm(words) && variants.contains{LocalGrammar.youtube(LocalGrammar.voiceText($0))}
+                    let rescue=["افتح","فتح","شغل","open"].contains(String(LocalGrammar.key(words).split(separator:" ").first ?? "")) && words.split(separator:" ").count<=3 && LocalGrammar.quickVideo(words,active:false)==nil && variants.contains{LocalGrammar.quickVideo($0,active:false)==""} && LocalGrammar.parse(words,spoken:true)==nil
                     self.spoken(rescue ? "افتح يوتيوب" : words)
                 } else if !self.lastPartial.isEmpty && self.request==nil && LocalGrammar.youtube(LocalGrammar.voiceText(self.lastPartial)) {
                     self.failures=0
                     self.spoken(self.lastPartial)
                 } else {self.failures+=1}
                 if self.failures==3 {self.feedback?("ما وصل كلام واضح. تأكد من المايك أو استخدم إملاء لوحة المفاتيح.")}
-                if self.failures>12 {self.feedback?("توقف التعرف الصوتي. أعد الجلسة أو استخدم الكتابة.");return}
+                if self.failures>12 {self.failures=2}
                 self.retry=Task { [weak self] in
-                    do {try await Task.sleep(for:.milliseconds(finished ? 180:((self?.failures ?? 0)>3 ? 3500:900)))}catch{return}
+                    do {try await Task.sleep(for:.milliseconds(finished ? 90:((self?.failures ?? 0)>3 ? 1500:450)))}catch{return}
                     self?.listen()
                 }
             }
@@ -182,6 +182,10 @@ enum LocalVision {
         }
         if intent == .stop {submit(intent);return}
         if foreground?(words)==true {return}
+        if case .tap(let label)=intent,LocalGrammar.immediate(label),alive,clear?()==true,let frame=screen?.latestFrame {
+            proposalFrame=ScreenPatch.outline(frame)
+            submit(intent,confirmed:true);return
+        }
         guard alive else {feedback?("ارجع للشاشة الرئيسية وخلي المايك ومشاركة الشاشة شغالين.");return}
         submit(intent)
     }

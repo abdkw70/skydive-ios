@@ -261,3 +261,34 @@ extension DivePlan {
         }.joined(separator:" ثم ")
     }
 }
+
+extension LocalGrammar {
+    static func quickVideo(_ raw:String,active:Bool)->String? {
+        var s=key(raw).trimmingCharacters(in:.punctuationCharacters)
+        for alias in ["اليو تيوب","اليوتيوب","يو تيوب","يو توب","يوتوب","value tube","valuetube","يوتيوب","you tube","youtube","يوتيوبب","يوت يوب"] {
+            s=s.replacingOccurrences(of:alias,with:"يوتيوب")
+        }
+        for prefix in ["دايف ","ديف ","ممكن ","ابي ","بدي ","لو سمحت "] where s.hasPrefix(prefix){s=String(s.dropFirst(prefix.count))}
+        for prefix in ["افتح لي ","افتحلي ","افتح ","فتح ","ادخل علي ","ادخل ","شغل ","روح علي ","open "] where s.hasPrefix(prefix){
+            s=String(s.dropFirst(prefix.count));break
+        }
+        if s.hasPrefix("تطبيق "){s=String(s.dropFirst("تطبيق ".count))}
+        if s=="يوتيوب" {return ""}
+        var video=active
+        for prefix in ["يوتيوب وبعدين ","يوتيوب ثم ","يوتيوب و","يوتيوب "] where s.hasPrefix(prefix){s=String(s.dropFirst(prefix.count));video=true;break}
+        for prefix in ["ابحث لي","ابحثلي","ابحث","دور لي","دورلي","دور","بحث","search"] where s.hasPrefix(prefix+" "){
+            s=String(s.dropFirst(prefix.count+1))
+            for marker in [" داخل يوتيوب"," في يوتيوب"," علي يوتيوب"," باليوتيوب"," بيوتيوب"] where (" "+s).contains(marker) {
+                s=(" "+s).replacingOccurrences(of:marker,with:"").trimmingCharacters(in:.whitespaces)
+                video=true
+            }
+            for p in ["عن ","علي ","for "] where s.hasPrefix(p){s=String(s.dropFirst(p.count));break}
+            return video && !s.isEmpty ? s:nil
+        }
+        return nil
+    }
+    static func immediate(_ label:String)->Bool {
+        let s=key(label)
+        return ["بحث","البحث","search","رجوع","back","عام","general","حول","about","الرئيسيه","home","المكتبه","library","التاليه","الصور","photos","اعدادات","الاعدادات","settings"].contains(s) || (s.count==1 && s.first?.isNumber==true)
+    }
+}

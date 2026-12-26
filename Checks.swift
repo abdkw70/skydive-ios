@@ -63,6 +63,10 @@ import Foundation
     precondition(DivePlan.route("افتح الصور ثم اكتب نص")==nil)
     precondition(DivePlan.validate("TAP:One|TAP:Two|DOWN")==nil)
     precondition(DivePlan.validate("TAP:One|TAP:Two")?.count==2)
+    for command in ["افتح value tube","ادخل اليوتيوب","افتح يوتيوب","افتح يو تيوب"] {precondition(LocalGrammar.quickVideo(command,active:false)=="")}
+    for command in ["ابحث لي عن سيارات","ابحثلي عن سيارات","ابحث عن سيارات داخل اليوتيوب","افتح يوتيوب وابحث عن سيارات"] {precondition(LocalGrammar.quickVideo(command,active:true)=="سيارات")}
+    precondition(LocalGrammar.quickVideo("لا تفتح يوتيوب",active:true)==nil)
+    precondition(!LocalGrammar.immediate("حذف") && LocalGrammar.immediate("بحث"))
     print("Voice and command checks passed")
  }
 }

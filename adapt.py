@@ -324,3 +324,41 @@ def planner(s):
 edit('FlightLive.swift',planner)
 edit('LiveView.swift',lambda s:s.replace('Dive Offline · 33','Dive Offline · 35'))
 edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 33','CURRENT_PROJECT_VERSION: 35'))
+
+def fast(s):
+    s=s.replace('import UIKit','import UIKit\nimport UserNotifications',1)
+    s=s.replace('activity.display(lastAnswer)','''activity.display(lastAnswer)
+            if app.applicationState != .active,app.isProtectedDataAvailable,!lastAnswer.contains("أفكّر"),!lastAnswer.hasPrefix("أفتح ") {
+                let content=UNMutableNotificationContent()
+                content.title="Dive Offline"
+                content.body=String(lastAnswer.prefix(160))
+                content.sound=nil
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"mobile-dive-answer",content:content,trigger:nil)){_ in}
+            }''').replace('            self.notices.answer(value)','')
+    s=s.replace('let query=LocalGrammar.videoQuery(raw,inVideo:videoMode)','''let videoIntent=LocalGrammar.quickVideo(raw,active:videoMode)
+        let query=videoIntent.flatMap{$0.isEmpty ? nil:$0} ?? LocalGrammar.videoQuery(raw,inVideo:videoMode)''')
+    s=s.replace('if query != nil || store != nil || LocalGrammar.youtube(text) {','if videoIntent != nil || query != nil || store != nil || LocalGrammar.youtube(text) {')
+    s=s.replace('                var ok=await self.app.open(url,options:[.universalLinksOnly:true])','''                if self.app.applicationState != .active && store==nil && query==nil {
+                    self.videoMode=true
+                    let opened=try? await self.deliver(.open("YouTube"),id:token)
+                    guard self.ticket==token,self.turn==currentTurn else{return}
+                    if opened==true {self.lastAnswer="يوتيوب • قل ابحث لي عن…";return}
+                }
+                if self.app.applicationState != .active {
+                    await self.comeForward()
+                    try? await self.waitActive(token,limit:3)
+                }
+                guard self.ticket==token,self.turn==currentTurn else{return}
+                var ok=await self.app.open(url,options:[.universalLinksOnly:true])''')
+    s=s.replace('        controls.publish()\n        // The owner', '''        controls.publish()
+        if phase == .live && !activity.running {
+            try? activity.begin { [weak self] in self?.stop() }
+            activity.connected()
+            if let lastAnswer {activity.display(lastAnswer)}
+        }
+        // The owner''')
+    return s
+edit('FlightLive.swift',fast)
+edit('CallControl.swift',lambda s:s.replace('    func display(_ message:', '    var running:Bool {current != nil}\n    func display(_ message:'))
+edit('LiveView.swift',lambda s:s.replace('Dive Offline · 35','Dive Offline · 36'))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 35','CURRENT_PROJECT_VERSION: 36'))
