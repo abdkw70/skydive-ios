@@ -188,7 +188,10 @@ func line(_ name:String,_ x:Double,_ y:Double)->(String,CGPoint,Float){(name,CGP
         await f.test("ابحث لي عن سيارات",[line("الاشتراكات",0.4,0.14)])
         precondition(f.app.url?.host=="www.youtube.com" && f.trace.isEmpty)
         await f.test("ابحث عن مطعم",[line("Google Maps",0.1,0.75)])
-        precondition(f.app.url?.absoluteString.hasPrefix("https://www.google.com/maps/search/?api=1&query=")==true && f.trace.isEmpty)
+        let mapURL=URLComponents(url:f.app.url!,resolvingAgainstBaseURL:false)!
+        precondition(mapURL.host=="www.google.com" && mapURL.path=="/maps/search/" && f.trace.isEmpty)
+        precondition(mapURL.queryItems?.contains(URLQueryItem(name:"api",value:"1"))==true)
+        precondition(mapURL.queryItems?.contains(URLQueryItem(name:"query",value:"مطعم"))==true)
         await f.test("ادخل الى جيميل وادخل اول بريد",[line("كل البريد الوارد",0.7,0.16),line("6:36 ص",0.12,0.24),line("Sender",0.68,0.24)])
         precondition(f.trace.count==2 && f.trace.first == .open("Gmail"))
         await f.test("افتح أول مقطع باليوتيوب",[line("الاشتراكات",0.4,0.14),line("21:22",0.13,0.77)])
