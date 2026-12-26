@@ -6,7 +6,7 @@ import Speech
 import Vision
 import CoreGraphics
 
-private enum LocalVision {
+enum LocalVision {
     static func locate(_ label:String, image:CGImage) -> CGPoint? {scan(label,image:image).0}
     static func scan(_ label:String,image:CGImage)->(CGPoint?,Bool) {
         let matches=read(image)

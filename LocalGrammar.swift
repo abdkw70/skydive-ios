@@ -211,3 +211,24 @@ extension LocalGrammar {
         return nil
     }
 }
+
+enum DivePlan {
+    static func web(_ raw:String)->String? {
+        let pattern = #"^(?:(?:افتح|شغل|ادخل|روح على)\s+(?:سفاري|س Safari|سافاري|Safari|المتصفح|جوجل|غوغل|قوقل)\s+(?:ثم\s+|وبعدين\s+|و\s*)?|(?:في )?(?:سفاري|سافاري|Safari|جوجل|غوغل|قوقل)\s+)(?:[اإأ]بحث|بحث|دور|فتش)(?:\s*لي)?(?:\s+(?:عن|على))?\s+(.+)$"#
+        let s=raw.replacingOccurrences(of:"،",with:" ").trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let re=try? NSRegularExpression(pattern:pattern,options:.caseInsensitive),let m=re.firstMatch(in:s,range:NSRange(s.startIndex...,in:s)),let r=Range(m.range(at:1),in:s) else{return nil}
+        return String(s[r])
+    }
+    static func validate(_ output:String)->[String]? {
+        let list=output.trimmingCharacters(in:.whitespacesAndNewlines).components(separatedBy:"|").map{$0.trimmingCharacters(in:.whitespaces)}
+        guard (1...5).contains(list.count),list.joined().count<120 else{return nil}
+        for (i,s) in list.enumerated(){
+            if ["DOWN","UP","BACK","HOME"].contains(s){continue}
+            let pair=s.split(separator:":",maxSplits:1)
+            guard pair.count==2,!pair[1].isEmpty,!s.contains("\n") else{return nil}
+            if pair[0]=="OPEN" && i==0 && pair[1].count<=35 {continue}
+            guard i==list.count-1,["WEB","VIDEO","TAP","READ"].contains(String(pair[0])) else{return nil}
+        }
+        return list
+    }
+}

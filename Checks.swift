@@ -55,6 +55,10 @@ import Foundation
     precondition(LocalGrammar.videoQuery("افتح يوتيوب وابحث عن سيارات",inVideo:false)=="سيارات")
     precondition(LocalGrammar.videoQuery("ابحث عن سيارات",inVideo:true)=="سيارات")
     precondition(LocalGrammar.videoQuery("ابحث عن سيارات",inVideo:false)==nil)
+    precondition(DivePlan.web("افتح سفاري وابحث لي عن موقع ذكاء اصطناعي تحويل الصور الى فيديو")=="موقع ذكاء اصطناعي تحويل الصور الى فيديو")
+    precondition(DivePlan.validate("OPEN:Settings|DOWN|TAP:General")?.count==3)
+    precondition(DivePlan.validate("OPEN:Safari|DELETE:all")==nil)
+    precondition(DivePlan.validate("TAP:Send|DOWN")==nil)
     print("Voice and command checks passed")
  }
 }
