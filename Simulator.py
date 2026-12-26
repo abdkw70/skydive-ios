@@ -127,3 +127,87 @@ with TemporaryDirectory() as tmp:
     main.write_text('\n'.join([proto,channel[channel.index('enum Gesture:'):channel.index('struct Input:')],read('LaunchName'),read('LiveVoice'),read('LocalGrammar'),call,mocks]))
     subprocess.run(['swiftc','-parse-as-library',str(main),'-o',tmp+'/test'],check=True)
     subprocess.run([tmp+'/test'],check=True)
+
+# Run the same controller against synthetic screens and a recording gesture driver.
+controller=Path(__file__).with_name("Run39.swift").read_text()
+controller=controller.replace("private func execute39","func execute39")
+controller=controller[:controller.index('                    if step=="SCREEN"')] + controller[controller.index('                    if step=="DOWN"'):]
+controller=controller.replace('try await Task.sleep(for:.milliseconds(ms))','await Task.yield()')
+vision=read("Screen39")
+vision='enum Screen39 { static func shutter(_ image:CGImage)->CGPoint? {nil}\n'+vision[vision.index('    static func point('):]
+stub=r'''
+typealias CGImage=[(String,CGPoint,Float)]
+enum LocalVision {
+    static func read(_ image:CGImage)->CGImage{image}
+    static func labels(_ image:CGImage)->[String]{image.map{$0.0}}
+}
+enum ScreenFrame { static func hasContrast(_ image:CGImage)->Bool{!image.isEmpty} }
+enum ScreenPatch {
+    static func outline(_ image:CGImage)->[UInt8]{[UInt8(image.count)]}
+    static func differs(_ a:[UInt8],_ b:[UInt8])->Bool{a != b}
+}
+enum FlightFault:Error {case home}
+enum Status {case live,active,background,universalLinksOnly}
+class LocalCall {func followLabels(_ labels:[String]){}}
+class UI {
+    var isProtectedDataAvailable=true
+    var applicationState=Status.background
+    var url:URL?
+    func open(_ u:URL,options:[Status:Bool]) async ->Bool {url=u;return true}
+}
+class Camera {var latestFrame:CGImage?}
+func line(_ name:String,_ x:Double,_ y:Double)->(String,CGPoint,Float){(name,CGPoint(x:x,y:y),1)}
+@MainActor final class FlightLive {
+    var app=UI(),ticket=UUID(),turn=UUID(),phase=Status.live,revision:UInt64=1
+    var answerJob:Task<Void,Never>?,lastAnswer:String?,lastApp:String?,session:Any?
+    var capture:Camera?=Camera(),pending=false,videoMode=false
+    var trace=[Gesture]()
+    var keyboard=false
+    func goBack(){}
+    func ready(_ id:UUID)->Bool{true}
+    func comeForward()async{app.applicationState = .active}
+    func waitActive(_ id:UUID,limit:Int) async throws{}
+    func deliver(_ action:Gesture,id:UUID) async throws->Bool{
+        trace.append(action)
+        if case .tap=action,keyboard {capture?.latestFrame=[line("Search",0.4,0.2),line("123",0.1,0.83)]}
+        return true
+    }
+    func test(_ text:String,_ lines:CGImage) async {
+        trace=[];app=UI();lastApp=nil;lastAnswer=nil
+        capture?.latestFrame=lines
+        execute39(Intent39.parse(text)!)
+        await answerJob?.value
+    }
+}
+@main struct Run {
+    @MainActor static func main()async {
+        let f=FlightLive()
+        let field=[line("Search",0.3,0.21)]
+        await f.test("ادخل سفاري",field)
+        precondition(f.trace == [.open("Safari")])
+        await f.test("ابحث لي عن سيارات",[line("الاشتراكات",0.4,0.14)])
+        precondition(f.app.url?.host=="www.youtube.com" && f.trace.isEmpty)
+        await f.test("ابحث عن مطعم",[line("Google Maps",0.1,0.75)])
+        precondition(f.app.url?.path=="/maps/search/" && f.trace.isEmpty)
+        await f.test("ادخل الى جيميل وادخل اول بريد",[line("كل البريد الوارد",0.7,0.16),line("6:36 ص",0.12,0.24),line("Sender",0.68,0.24)])
+        precondition(f.trace.count==2 && f.trace.first == .open("Gmail"))
+        await f.test("افتح أول مقطع باليوتيوب",[line("الاشتراكات",0.4,0.14),line("21:22",0.13,0.77)])
+        precondition(f.trace.count==1)
+        await f.test("ابحث عن سيارات",field)
+        precondition(f.trace.count==1)
+        f.keyboard=true
+        await f.test("ابحث عن سيارات",field)
+        precondition(f.trace == [.tap(0.3,0.21),.text("سيارات"),.enter])
+        await f.test("ابحث عن سيارات",field+field)
+        precondition(f.trace.isEmpty)
+        await f.test("افتح سناب شات والتقط صورة",field)
+        precondition(f.trace == [.open("Snapchat")])
+        print("Context and gesture dispatch passed on simulated views")
+    }
+}
+'''
+with TemporaryDirectory() as tmp:
+    main=Path(tmp)/'Context.swift'
+    main.write_text('\n'.join(['import Foundation',channel[channel.index('enum Gesture:'):channel.index('struct Input:')],read('LaunchName'),read('LocalGrammar'),stub,vision,controller]))
+    subprocess.run(['swiftc','-parse-as-library',str(main),'-o',tmp+'/test'],check=True)
+    subprocess.run([tmp+'/test'],check=True)
