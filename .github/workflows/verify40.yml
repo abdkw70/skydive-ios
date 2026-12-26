@@ -1,0 +1,89 @@
+name: Dive 40 integrated Mac
+on:
+  push:
+    branches: [dive40-mac-test]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PallavAg/mobile-dive
+          ref: 9206cf2c2430913df04207a970f7189cb5bb53d7
+          path: source
+          persist-credentials: false
+      - name: Prepare iOS sources
+        run: |
+          if [ -d /Applications/Xcode_27.3.app ]; then
+            echo "DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer" >> "$GITHUB_ENV"
+            export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+          python3 adapt.py source
+          cp BuildUnsigned.sh source/
+          chmod +x source/Tools/*.sh
+      - name: Build and inspect unsigned package
+        working-directory: source
+        run: |
+          if ! xcrun metal -v >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
+          bash BuildUnsigned.sh > build.log 2>&1 || { grep -E "error:|fatal error:" build.log | head -30 || true; tail -30 build.log; exit 1; }
+          python3 - <<'PY'
+          import zipfile,plistlib
+          with zipfile.ZipFile("DiveOffline-unsigned.ipa") as z:
+              base="Payload/DiveOffline.app/"
+              info=plistlib.loads(z.read(base+"Info.plist"))
+              assert info["CFBundleIdentifier"]=="io.github.abdkw70.diveoffline"
+              assert str(info["CFBundleVersion"])=="40"
+              ext=[n for n in z.namelist() if n.startswith(base+"PlugIns/") and n.endswith(".appex/Info.plist")]
+              assert len(ext)==2 and z.testzip() is None
+              for n in ext+[base+"Info.plist"]:
+                  assert z.getinfo(n.rsplit("/",1)[0]+"/"+plistlib.loads(z.read(n))["CFBundleExecutable"]).file_size>0
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dive40-unsigned
+          path: source/DiveOffline-unsigned.ipa
+          retention-days: 3
+          if-no-files-found: error
+      - name: Swift and simulated screen interactions
+        if: always()
+        run: |
+          swiftc -frontend -parse source/iOS/App/*.swift
+          swiftc LocalGrammar.swift Checks.swift -o /tmp/check
+          /tmp/check
+          python3 Simulator.py source
+      - name: iPhone simulator
+        if: always()
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          ID=$(python3 -c 'import json; print(next(d["udid"] for k,v in sorted(json.load(open("devices.json"))["devices"].items(),reverse=True) if "iOS-" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl getenv "$ID" SIMULATOR_DEVICE_NAME
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.argv=["Simulator.py","source"]
+          import subprocess
+          def capture(args,**kwargs):
+              if args[0]=="swiftc":
+                  Path("Harness"+str(len(list(Path(".").glob("Harness*.swift"))))+".swift").write_text(Path(args[2]).read_text())
+          subprocess.run=capture
+          exec(Path("Simulator.py").read_text())
+          assert len(list(Path(".").glob("Harness*.swift")))==2
+          PY
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator source/iOS/App/LocalGrammar.swift Checks.swift -o /tmp/grammar
+
+          xcrun simctl spawn "$ID" /tmp/grammar
+          for test in Harness*.swift; do
+            swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator -parse-as-library "$test" -o /tmp/dispatch-test
+            xcrun simctl spawn "$ID" /tmp/dispatch-test
+          done
+          echo "Arabic commands and simulated gesture dispatch passed on iPhone Simulator"
+

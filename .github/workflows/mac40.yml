@@ -2,7 +2,7 @@ name: Dive 40 Mac
 on:
   push:
     branches: [dive40-mac-test]
-    paths-ignore: ['Simulator.py','.github/workflows/navigation40.yml','.github/workflows/mac40.yml']
+    paths-ignore: ['.github/workflows/verify40.yml','Simulator.py','.github/workflows/navigation40.yml','.github/workflows/mac40.yml']
 permissions:
   contents: read
 jobs:

@@ -2,6 +2,7 @@ name: Dive 40 navigation
 on:
   push:
     branches: [dive40-mac-test]
+    paths-ignore: ['.github/workflows/**']
 permissions:
   contents: read
 jobs:
