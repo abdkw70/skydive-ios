@@ -71,6 +71,30 @@ import Foundation
     precondition(DivePlan.imageSubject("ابحث لي عن صورة غروب الشمس واحفظها")=="غروب الشمس")
     precondition(DivePlan.imageSubject("ابحث عن صورة ولا تحملها")==nil)
     precondition(DivePlan.imageSubject("ابحث عن صورة قطة")==nil)
+    let intents:[(String,[String])]=[
+        ("ادخل إلى جيميل وادخل أول بريد",["OPEN:Gmail","MAIL:1"]),
+        ("ادخل سناب شات والتقط صورة",["OPEN:Snapchat","SHUTTER"]),
+        ("افتح اول بريد إلكتروني",["MAIL:1"]),
+        ("ادخل الى سفاري",["OPEN:Safari"]),
+        ("افتح أول مقطع بال youtube",["VIDEOITEM:1"]),
+        ("ادخل الى البحث واكتب سيارات وابحث",["QUERY:سيارات"]),
+        ("Open Gmail and open the first email",["OPEN:Gmail","MAIL:1"]),
+        ("افتح خرائط جوجل وابحث عن أقرب مطعم",["OPEN:Google Maps","QUERY:أقرب مطعم"]),
+        ("open youtube and search for sports",["OPEN:YouTube","QUERY:sports"]),
+        ("ابحث لي عن السيارات",["QUERY:السيارات"]),
+        ("ادخل البحث",["FIELD"]),
+        ("التقط لقطة شاشة",["SCREEN"]),
+        ("افتح تطبيق My Studio ثم اضغط مكتبة",["OPEN:My Studio","TAP:مكتبة"]),
+        ("افتح سفاري وابحثلي عن ذكاء اصطناعي",["OPEN:Safari","QUERY:ذكاء اصطناعي"]),
+        ("افتح You Tube",["OPEN:YouTube"]),
+        ("افتح value tube",["OPEN:YouTube"]),
+        ("ادخل جي ميل",["OPEN:Gmail"]),
+        ("افتح سناب شات",["OPEN:Snapchat"]),
+        ("ادخل على جوجل مابس",["OPEN:Google Maps"]),
+        ("take a screenshot",["SCREEN"])]
+    for (text,expected) in intents {precondition(Intent39.parse(text)==expected,text+" got "+String(describing:Intent39.parse(text)))}
+    for text in ["لا تفتح سناب","لا تصور","don't open Gmail","توقف","تأكيد","نعم"]{precondition(Intent39.parse(text)==nil,text)}
+    for (name,_) in Intent39.bundles {precondition(Intent39.parse("open "+name)==["OPEN:"+name],name)}
     print("Voice and command checks passed")
  }
 }

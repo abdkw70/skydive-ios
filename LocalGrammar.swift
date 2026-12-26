@@ -311,3 +311,101 @@ extension DivePlan {
         return words.joined(separator:" ")
     }
 }
+
+enum Intent39 {
+    static let bundles=["Safari":"com.apple.mobilesafari","Gmail":"com.google.Gmail","Google Maps":"com.google.Maps","Maps":"com.apple.Maps","Snapchat":"com.toyopagroup.picaboo","YouTube":"com.google.ios.youtube","Mail":"com.apple.mobilemail","Photos":"com.apple.mobileslideshow","Camera":"com.apple.camera","WhatsApp":"net.whatsapp.WhatsApp","Instagram":"com.burbn.instagram","Settings":"com.apple.Preferences","App Store":"com.apple.AppStore","Calculator":"com.apple.calculator","Telegram":"ph.telegra.Telegraph","Notes":"com.apple.mobilenotes","Facebook":"com.facebook.Facebook","Chrome":"com.google.chrome.ios","Messages":"com.apple.MobileSMS","Clock":"com.apple.mobiletimer","Files":"com.apple.DocumentsApp"]
+    static let aliases:[String:String] = {
+        var a=[String:String]()
+        let extra=["Safari":"سفاري|سافاري|سفارى|المتصفح|سفري|سافري","Gmail":"جيميل|جيميلGoogle|جي ميل|الجيميل|جميل|بريدجوجل|جيميلبريد|جيميلالالكتروني|جيميلجوجل|googlemail","YouTube":"يوتيوب|اليوتيوب|يوتوب|اليوتوب|الyoutube|valuetube|يوتوبب|يوتيوبب","Snapchat":"سناب|سنابشات|السناب|السنابشات|سنابتشات|snap","Google Maps":"جوجلمابس|قوقلماب|قوقلمابس|خرائطجوجل|جوجلماب|خرائطقوقل|googlemap|جوجلمابز","Maps":"خرائط|الخرائط|خرائطابل|applemaps","Settings":"الاعدادات|اعدادات|الضبط|setting","App Store":"المتجر|الابستور|ابستور|ابلستور","Camera":"كاميرا|الكاميرا","Photos":"الصور|الالبوم","Mail":"البريد|الايميل|applemail","WhatsApp":"واتساب|الواتساب|واتس","Instagram":"انستا|الانستا|انستغرام|انستقرام|انستجرام","Facebook":"فيسبوك","Telegram":"تلجرام|تيليجرام|تليجرام","Calculator":"الحاسبه|الالهالحاسبه|حاسبه","Chrome":"كروم|جوجلكروم","Clock":"الساعه","Files":"الملفات","Notes":"الملاحظات","Messages":"الرسائل","TikTok":"تيكتوك|التكتوك","WhatsApp Business":"واتسابللاعمال|واتساببزنس"]
+        for name in Set(bundles.keys).union(extra.keys){
+            for item in [name]+(extra[name] ?? "").split(separator:"|").map(String.init) {a[compact(item)]=name}
+        }
+        return a
+    }()
+    static func compact(_ s:String)->String {LocalGrammar.key(s).filter{$0.isLetter || $0.isNumber}}
+    static func app(_ s:String)->String? {aliases[compact(s)]}
+    static func parse(_ raw:String)->[String]? {
+        let words=raw.split(whereSeparator:{$0.isWhitespace}).map{String($0).trimmingCharacters(in:CharacterSet(charactersIn:"،.!؟?,;"))}.filter{!$0.isEmpty}
+        var w=words
+        func head()->String {LocalGrammar.key(w.first ?? "")}
+        func strip(_ options:[String]){while !w.isEmpty && options.contains(head()){w.removeFirst()}}
+        strip(["يا","دايف","ديف","dive","please","ممكن","لو","سمحت","بدي","ابيك","ابي","ياك"])
+        guard !w.isEmpty,w.count<=65 else{return nil}
+        let launch=["افتح","فتح","افتحلي","ادخل","ادخلي","روح","شغل","شغلي","open","launch","go","تفتح","تفتحلي"]
+        let explicit=launch.contains(head())
+        if explicit,let route=DivePlan.route(raw),route.count>2 {return route}
+        if explicit {w.removeFirst();strip(["لي","الي","علي","في","ل","تطبيق","برنامج","to","the","app"])}
+        let search=["ابحث","ابحثلي","دور","دورلي","فتش","بحث","search","find"]
+        let verbs=search+launch+["اضغط","انقر","اكبس","اختر","التقط","صور","خذ","خد","take","tap","play","click","اكتب","انزل","اصعد","scroll"]
+        var steps=[String]()
+        let candidate=w.joined(separator:" ")
+        let cleaned=LocalGrammar.key(candidate)
+        if let prefix=["البحث واكتب ","البحث ثم اكتب ","البحث وابحث عن ","search and type "].first(where:{cleaned.hasPrefix($0)}) {
+            var query=String(candidate.dropFirst(prefix.count))
+            for tail in [" وابحث"," ثم ابحث"," and search"] where LocalGrammar.key(query).hasSuffix(tail){query=String(query.dropLast(tail.count))}
+            return query.isEmpty ? ["FIELD"]:["QUERY:"+query]
+        }
+        if let a=app(candidate),explicit || compact(candidate) != "جميل" {return ["OPEN:"+a]}
+        if ["snap photo","take a screenshot"].contains(LocalGrammar.key(candidate)){return [head()=="snap" ? "SHUTTER":"SCREEN"]}
+        if ["لا","ولا","لاتفتح","dont","never","stop"].contains(head()){return nil}
+        if ["ابحث","ابحثلي","دور","دورلي","search","find"].contains(head()), let last=w.last, ["بحث","search"].contains(LocalGrammar.key(last)), w.count==1 {return ["FIELD"]}
+        let firstAction=["اول","الاول","ثاني","الثاني","ثالث","الثالث","first","second","third"]
+        if !["لقطه","صورني","سكرين","screenshot"].contains(head()) && !firstAction.contains(head()) && !["البحث","search","خانه","زر"].contains(head()) && !verbs.contains(head()){
+
+            if let cut=w.indices.dropFirst().first(where:{i in
+                let k=LocalGrammar.key(w[i])
+                return ["ثم","وبعدين","بعدها","وبعدها","بعدين","then","and","و"].contains(k) || (k.hasPrefix("و") && verbs.contains(String(k.dropFirst()))) || (verbs.contains(k) && app(w[..<i].joined(separator:" ")) != nil)
+            }) {
+                let name=w[..<cut].joined(separator:" ")
+                guard let a=app(name) ?? (explicit ? name:nil),a.count<=40 else{return nil}
+                steps.append("OPEN:"+a);w.removeFirst(cut)
+                strip(["ثم","وبعدين","بعدها","وبعدها","بعدين","then","and","و"])
+                if head().hasPrefix("و"),verbs.contains(String(head().dropFirst())) {w[0]=String(w[0].dropFirst())}
+                if launch.contains(head()){w.removeFirst();strip(["الي","علي","لي","the"])}
+            } else if explicit && !candidate.isEmpty && w.count<=4 && !candidate.contains("|") && !candidate.contains(":") {
+                return ["OPEN:"+candidate]
+            } else{return nil}
+        }
+        if !steps.isEmpty && w.isEmpty{return nil}
+        let s=LocalGrammar.key(w.joined(separator:" "))
+        if ["التقط صوره","التقط الصوره","صور","صورني","خذ صوره","خد صوره","take a photo","take a picture","take photo","snap photo"].contains(s){return steps+["SHUTTER"]}
+        if ["التقط لقطه شاشه","لقطه شاشه","خذ لقطه شاشه","صور الشاشه","سكرين شوت","screenshot","take a screenshot"].contains(s){return steps+["SCREEN"]}
+        if ["انزل","scroll down","اصعد","scroll up"].contains(s){return steps+[["انزل","scroll down"].contains(s) ? "DOWN":"UP"]}
+        if ["البحث","خانه البحث","زر البحث","search","search bar","افتح البحث"].contains(s){return steps+["FIELD"]}
+        if search.contains(head()){
+            let original=head()
+            w.removeFirst();strip(["لي","عن","علي","for","me"])
+            if ["في","داخل","in","on"].contains(head()),w.count>1,let a=app(w[1]){
+                steps=["OPEN:"+a];w.removeFirst(2);strip(["عن","for"])
+            }
+            for i in w.indices.dropFirst() where ["داخل","في","علي","in","on"].contains(LocalGrammar.key(w[i])){
+                if let a=app(w.dropFirst(i+1).joined(separator:" ")){steps=["OPEN:"+a];w=Array(w.prefix(i));break}
+            }
+            if original=="بحث" && w.first=="الآيفون"{return nil}
+            let q=w.joined(separator:" ")
+            return steps+[q.isEmpty ? "FIELD":"QUERY:"+q]
+        }
+        strip(["اضغط","اكبس","انقر","اختر","tap","click","play","علي","the"])
+        if let i=firstAction.firstIndex(of:head()){
+            let n=i<6 ? i/2+1:i-5
+            let item=LocalGrammar.key(w.dropFirst().joined(separator:" "))
+            if ["بريد","بريد الكتروني","ايميل","رساله","email","mail","message","بريد الكترونى"].contains(item){return steps+["MAIL:\(n)"]}
+            if ["فيديو","مقطع","video","clip","مقطع فيديو"].contains(item.components(separatedBy:" بال").first!.components(separatedBy:" في ").first!.components(separatedBy:" on ").first!){return steps+["VIDEOITEM:\(n)"]}
+            return ["UNKNOWN"]
+        }
+        if !steps.isEmpty {
+            if ["اضغط","انقر","tap","click","اكبس","اختر"].contains(s.split(separator:" ").first.map(String.init) ?? ""),!w.isEmpty {return steps+["TAP:"+w.joined(separator:" ")]}
+            return nil
+        }
+        return nil
+    }
+    static func voice(_ words:String,_ alternatives:[String])->String {
+        guard let parsed=parse(words),parsed.count==1,parsed[0].hasPrefix("OPEN:"),app(String(parsed[0].dropFirst(5)))==nil else{return words}
+        let base=compact(String(parsed[0].dropFirst(5)))
+        for alt in alternatives {
+            guard let other=parse(alt),other.count==1,other[0].hasPrefix("OPEN:"),let name=app(String(other[0].dropFirst(5))) else{continue}
+            if aliases.contains(where:{key,value in value==name && key.count>=4 && key.difference(from:base).count<=2 && key.first==base.first}) {return alt}
+        }
+        return words
+    }
+}

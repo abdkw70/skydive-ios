@@ -131,7 +131,7 @@ enum LocalVision {
         input.requiresOnDeviceRecognition=true
         input.shouldReportPartialResults=true
         input.taskHint = .dictation
-        input.contextualStrings=["افتح يوتيوب","افتح اليوتيوب","ادخل اليوتيوب","ابحث لي عن","افتح YouTube","يو تيوب","انقر على","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
+        input.contextualStrings=["Gmail","جي ميل","جيميل","أول بريد إلكتروني","افتح سفاري","Safari","سناب شات","Snapchat","Google Maps","خرائط جوجل","ابحث عن","التقط صورة","أول مقطع","search for","open","افتح يوتيوب","افتح اليوتيوب","ادخل اليوتيوب","ابحث لي عن","افتح YouTube","يو تيوب","انقر على","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
         speech=engine;request=input;generation+=1
         let tag=generation
         recognition=engine.recognitionTask(with:input){ [weak self] result,error in
@@ -145,7 +145,7 @@ enum LocalVision {
                     self.lastPartial=words
                     self.silence?.cancel()
                     self.silence=Task { [weak self] in
-                        do {try await Task.sleep(for:.milliseconds(700))} catch {return}
+                        do {try await Task.sleep(for:.milliseconds(920))} catch {return}
                         guard let self,self.generation==tag else{return}
                         self.request?.endAudio();self.request=nil
                     }
@@ -158,7 +158,7 @@ enum LocalVision {
                 if finished && !words.isEmpty {
                     self.failures=0
                     let rescue=["افتح","فتح","شغل","open"].contains(String(LocalGrammar.key(words).split(separator:" ").first ?? "")) && words.split(separator:" ").count<=3 && LocalGrammar.quickVideo(words,active:false)==nil && variants.contains{LocalGrammar.quickVideo($0,active:false)==""} && LocalGrammar.parse(words,spoken:true)==nil
-                    self.spoken(rescue ? "افتح يوتيوب" : words)
+                    self.spoken(rescue ? "افتح يوتيوب" : Intent39.voice(words,variants))
                 } else if !self.lastPartial.isEmpty && self.request==nil && LocalGrammar.youtube(LocalGrammar.voiceText(self.lastPartial)) {
                     self.failures=0
                     self.spoken(self.lastPartial)
