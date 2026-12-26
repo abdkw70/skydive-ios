@@ -71,7 +71,7 @@ enum ScreenPatch {
         return true
     }
     _=call.say("انزل لين تلاقي 7");try await Task.sleep(for:.milliseconds(1600))
-    precondition(actions.count==9)
+    precondition(actions.count==10 && actions.last == .tap(0.2,0.3))
     _=call.say("تأكيد");try await pause();precondition(actions.last == .tap(0.2,0.3))
     camera.latestFrame=FakeFrame()
     _=call.say("scroll to 7");try await pause();call.fence()
@@ -111,9 +111,9 @@ enum ScreenPatch {
     precondition(actions.last == .tap(0.2,0.3) && actions.count==16)
     camera.latestFrame=FakeFrame(page:2)
     call.followLabels(["General","About"]);try await pause()
-    precondition(answer.contains("General") && actions.count==16)
-    call.spoken("تأكيد");try await pause();camera.lastFrameAt+=1;try await settle()
-    precondition(answer.contains("About") && actions.count==17)
+    precondition(actions.count==17 && camera.latestFrame?.page==3)
+    camera.lastFrameAt+=1;try await settle()
+    precondition(actions.count==18 && camera.latestFrame?.page==4)
     call.spoken("تأكيد");try await pause();precondition(actions.count==18)
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
