@@ -243,7 +243,7 @@ def planner(s):
         askedAt=now
         answerJob=Task { @MainActor [weak self] in
             guard let self else{return}
-            for step in steps {
+            for (index,step) in steps.enumerated() {
                 guard !Task.isCancelled,self.ticket==token,self.phase == .live,self.turn==stamp else{return}
                 let arg=String(step.split(separator:":",maxSplits:1).last ?? "")
                 if step.hasPrefix("WEB:") || step.hasPrefix("VIDEO:"){
@@ -271,7 +271,10 @@ def planner(s):
                     if self.turn==stamp,self.ticket==token,self.revision==view {self.lastAnswer=reply}
                     return
                 }
-                if step.hasPrefix("TAP:"){_=self.session?.say("اضغط "+arg);return}
+                if step.hasPrefix("TAP:"){
+                    (self.session as? LocalCall)?.followLabels(steps.dropFirst(index).map{String($0.dropFirst(4))})
+                    return
+                }
                 let gesture:Gesture
                 switch step {
                 case "DOWN":gesture = .drag(0.5,0.73,0.5,0.26,0.26)
@@ -300,6 +303,10 @@ def planner(s):
             if yes || LocalGrammar.isConfirm(raw){runPlan(offered.0);return true}
             if ["لا","الغاء"].contains(LocalGrammar.key(raw)){lastAnswer="ألغيت الخطة.";return true}
         }
+        if !LocalGrammar.isConfirm(raw){(session as? LocalCall)?.cancelTrail()}
+        if let path=DivePlan.route(raw){
+            proposal=(path,now);lastAnswer="أنفّذ؟ "+DivePlan.describe(path)+" قل نعم أو لا";return true
+        }
         if let q=DivePlan.web(raw){runPlan(["WEB:"+q]);return true}
         let compound=[" وبعدين "," وبعدها "," ثم "," وانزل"," وابحث"," ودور"," واقرا"," واقرأ"," وارجع"].contains{raw.contains($0)}
         if !compound || query != nil {
@@ -308,12 +315,12 @@ def planner(s):
     s=s.replace('            let reply=await ModelChoice.shared.answer(raw,history:past)','''            if let steps=await ModelChoice.shared.plan(raw,context:past) {
                 guard let self,!Task.isCancelled,self.ticket==token,self.turn==currentTurn,self.phase == .live else{return}
                 self.proposal=(steps,self.now)
-                self.lastAnswer="أنفّذ؟ "+steps.joined(separator:" ← ")+" قل نعم أو لا"
+                self.lastAnswer="أنفّذ؟ "+DivePlan.describe(steps)+" قل نعم أو لا"
                 return
             }
             guard !Task.isCancelled else{return}
             let reply=await ModelChoice.shared.answer(raw,history:past)''').replace('history="";videoMode=false','proposal=nil;history="";videoMode=false')
     return s
 edit('FlightLive.swift',planner)
-edit('LiveView.swift',lambda s:s.replace('Dive Offline · 33','Dive Offline · 34'))
-edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 33','CURRENT_PROJECT_VERSION: 34'))
+edit('LiveView.swift',lambda s:s.replace('Dive Offline · 33','Dive Offline · 35'))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 33','CURRENT_PROJECT_VERSION: 35'))

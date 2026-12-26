@@ -59,6 +59,10 @@ import Foundation
     precondition(DivePlan.validate("OPEN:Settings|DOWN|TAP:General")?.count==3)
     precondition(DivePlan.validate("OPEN:Safari|DELETE:all")==nil)
     precondition(DivePlan.validate("TAP:Send|DOWN")==nil)
+    precondition(DivePlan.route("افتح الإعدادات واضغط عام ثم ادخل حول")==["OPEN:Settings","TAP:عام","TAP:حول"])
+    precondition(DivePlan.route("افتح الصور ثم اكتب نص")==nil)
+    precondition(DivePlan.validate("TAP:One|TAP:Two|DOWN")==nil)
+    precondition(DivePlan.validate("TAP:One|TAP:Two")?.count==2)
     print("Voice and command checks passed")
  }
 }

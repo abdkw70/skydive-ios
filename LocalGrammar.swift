@@ -227,8 +227,37 @@ enum DivePlan {
             let pair=s.split(separator:":",maxSplits:1)
             guard pair.count==2,!pair[1].isEmpty,!s.contains("\n") else{return nil}
             if pair[0]=="OPEN" && i==0 && pair[1].count<=35 {continue}
-            guard i==list.count-1,["WEB","VIDEO","TAP","READ"].contains(String(pair[0])) else{return nil}
+            if pair[0]=="TAP" {
+                guard pair[1].count<=60,!pair[1].trimmingCharacters(in:.whitespaces).isEmpty,list.dropFirst(i).allSatisfy({$0.hasPrefix("TAP:")}) else{return nil}
+                continue
+            }
+            guard i==list.count-1,["WEB","VIDEO","READ"].contains(String(pair[0])) else{return nil}
         }
         return list
+    }
+}
+
+extension DivePlan {
+    static func route(_ raw:String)->[String]? {
+        let s=raw.replacingOccurrences(of:"،",with:" ").replacingOccurrences(of:" وبعدها ",with:" ثم ").replacingOccurrences(of:" وبعدين ",with:" ثم ").replacingOccurrences(of:" واضغط ",with:" ثم اضغط ").replacingOccurrences(of:" وادخل ",with:" ثم ادخل ")
+        let chunks=s.components(separatedBy:" ثم ").map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}
+        guard (2...5).contains(chunks.count),!s.contains("|"),case .open(let app)=LocalGrammar.parse(LocalGrammar.requestText(chunks[0]),spoken:true) else{return nil}
+        var steps=["OPEN:"+app]
+        for chunk in chunks.dropFirst() {
+            let words=chunk.split(separator:" ").map(String.init)
+            guard let first=words.first,["اضغط","ادخل","اكبس","اختر","اختار"].contains(LocalGrammar.key(first)) else{return nil}
+            var rest=Array(words.dropFirst())
+            if let next=rest.first,LocalGrammar.key(next)=="علي"{rest.removeFirst()}
+            guard !rest.isEmpty else{return nil}
+            steps.append("TAP:"+rest.joined(separator:" "))
+        }
+        return validate(steps.joined(separator:"|"))
+    }
+    static func describe(_ plan:[String])->String {
+        let names=["OPEN":"افتح","TAP":"اضغط","DOWN":"انزل","UP":"اصعد","HOME":"الرئيسية","BACK":"ارجع","VIDEO":"يوتيوب","READ":"اقرأ","WEB":"ابحث"]
+        return plan.map{step in
+            let pair=step.split(separator:":",maxSplits:1).map(String.init)
+            return (names[pair.first ?? ""] ?? "")+(pair.count==2 ? " "+pair[1] : "")
+        }.joined(separator:" ثم ")
     }
 }

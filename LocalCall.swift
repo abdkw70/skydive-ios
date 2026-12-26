@@ -62,6 +62,13 @@ enum LocalVision {
     private var silence:Task<Void,Never>?
     private var retry:Task<Void,Never>?
     var foreground:((String)->Bool)?
+    private var trail=[String]()
+    func cancelTrail(){trail=[];confirmation=nil;proposalFrame=nil}
+    func followLabels(_ targets:[String]){
+        guard !moving,alive,clear?()==true,let first=targets.first else{onAnswer?("انتظر استقرار الشاشة وأعد الطلب.");return}
+        submit(.seek(first))
+        trail=Array(targets.dropFirst())
+    }
     var assistant:((String)->Bool)?
     var feedback:((String)->Void)?
     var reason:String?
@@ -89,8 +96,8 @@ enum LocalVision {
         request?.endAudio();recognition?.cancel()
         speech=nil;request=nil;recognition=nil;screen=nil;confirmation=nil
     }
-    func fence(){revision &+= 1;confirmation=nil;pendingSearch=nil;route=nil}
-    func changeView(_ revision:UInt64,after time:Double){self.revision=revision;confirmation=nil;pendingSearch=nil;route=nil}
+    func fence(){revision &+= 1;confirmation=nil;pendingSearch=nil;route=nil;trail=[]}
+    func changeView(_ revision:UInt64,after time:Double){self.revision=revision;confirmation=nil;pendingSearch=nil;route=nil;trail=[]}
     func answer(_ id:UUID,_ yes:Bool){}
     func arm(){
         guard !armed, active else{return}
@@ -227,10 +234,11 @@ enum LocalVision {
             if revision==stamp,clock-time<12 {submit(.type(q))}
             return
         }
-        guard let (label,view,time)=confirmation,view==revision,clock-time<12 else{confirmation=nil;return}
+        guard let (label,view,time)=confirmation,view==revision,clock-time<12 else{cancelTrail();onAnswer?("ما في نقرة جاهزة أو انتهت مهلة التأكيد.");return}
         confirmation=nil;submit(.tap(label),confirmed:true)
     }
     private func submit(_ cmd:LocalAction,confirmed:Bool=false){
+        if !confirmed {trail=[]}
         if cmd == .stop {onHangup?();return}
         guard alive,!moving else{return}
         let expected=confirmed ? proposalFrame : nil
@@ -283,6 +291,7 @@ enum LocalVision {
                     let outline=ScreenPatch.outline(image)
                     guard !outline.isEmpty,!ScreenPatch.differs(outline,ScreenPatch.outline(fresh)) else{onAnswer?("تغيرت الشاشة فتوقفت.");return}
                     if result.0 != nil {
+                        proposalFrame=outline
                         confirmation=(label,revision,clock)
                         onAnswer?("لقيت «"+label+"». للنقر قل تأكيد.")
                         return
@@ -349,6 +358,26 @@ enum LocalVision {
             }
             guard alive,revision==view,!Task.isCancelled,gesture.valid,clear?()==true,let perform else{return}
             if (try? await perform(gesture))==true {counters["local",default:0]+=1;onStep?(.success)
+                if case .tap=cmd,!trail.isEmpty,let expected {
+                    let rest=trail
+                    let time=screen?.lastFrameAt ?? 0
+                    for _ in 0..<12 {
+                        do{try await Task.sleep(for:.milliseconds(200))}catch{return}
+                        guard alive,revision==view,trail==rest,clear?()==true else{return}
+                        guard let camera=screen,camera.lastFrameAt>time,let fresh=camera.latestFrame else{continue}
+                        let now=ScreenPatch.outline(fresh)
+                        guard !now.isEmpty,ScreenPatch.differs(expected,now) else{continue}
+                        do{try await Task.sleep(for:.milliseconds(400))}catch{return}
+                        guard alive,revision==view,trail==rest,let latest=camera.latestFrame,!ScreenPatch.differs(now,ScreenPatch.outline(latest)) else{continue}
+                        trail=[]
+                        Task { [weak self] in
+                            guard let self,self.revision==view,!self.moving else{return}
+                            self.followLabels(rest)
+                        }
+                        return
+                    }
+                    trail=[];onAnswer?("توقفت لأن الصفحة ما تغيّرت بوضوح.");return
+                }
                 if let plan=continuation,case .tap(let name)=cmd,revision==view {
                     await inspect(plan.0,seen:plan.1.union([LocalGrammar.key(name)]))
                 }

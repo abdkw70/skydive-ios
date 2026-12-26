@@ -109,9 +109,15 @@ enum ScreenPatch {
     precondition(actions.count==15)
     call.spoken("تأكيد");try await pause()
     precondition(actions.last == .tap(0.2,0.3) && actions.count==16)
+    camera.latestFrame=FakeFrame(page:2)
+    call.followLabels(["General","About"]);try await pause()
+    precondition(answer.contains("General") && actions.count==16)
+    call.spoken("تأكيد");try await pause();camera.lastFrameAt+=1;try await settle()
+    precondition(answer.contains("About") && actions.count==17)
+    call.spoken("تأكيد");try await pause();precondition(actions.count==18)
     allowed=false;_=call.say("افتح سفاري");try await pause()
     call.close();try await job.value
-    precondition(!call.alive && actions.count==16)
+    precondition(!call.alive && actions.count==18)
     print("Simulated dispatch, confirmation, view change, blocked controls, and close passed")
  }
 }
