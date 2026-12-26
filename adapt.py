@@ -449,3 +449,53 @@ def photos(s):
 edit('FlightLive.swift',photos)
 edit('../project.yml',lambda s:s.replace('        NSMicrophoneUsageDescription:', '        NSPhotoLibraryAddUsageDescription: Save a photo at your request.\n        NSMicrophoneUsageDescription:').replace('CURRENT_PROJECT_VERSION: 36','CURRENT_PROJECT_VERSION: 37'))
 edit('LiveView.swift',lambda s:s.replace('Dive Offline · 36','Dive Offline · 37'))
+
+shutil.copyfile(base/'Cloud.swift',app/'Cloud.swift')
+def cloudview(s):
+    return s.replace('Dive Offline · 37','Dive Offline · 38').replace('    @ObservedObject var model: FlightLive','    @State private var showBridge=false\n    @ObservedObject var model: FlightLive').replace('            tool(.settings, "gearshape")','''            tool(.settings, "gearshape")
+            Button {showBridge=true} label:{Image(systemName:"cloud").frame(width:35,height:44)}
+                .accessibilityLabel("Dive Cloud")
+                .sheet(isPresented:$showBridge){DiveCloudPanel(config:DiveCloud.shared)}''')
+edit('LiveView.swift',cloudview)
+def cloudlive(s):
+    s=s.replace('    private func localRequest(','''    private var cloudOffer:(String,Double,UInt64,[UInt8])?
+    private func localRequest(''')
+    return s.replace('        let offered=proposal','''        let cloud=DiveCloud.shared
+        let pendingCloud=cloudOffer
+        cloudOffer=nil
+        let normalizedGoal=LocalGrammar.key(raw)
+        if let pendingCloud, LocalGrammar.isConfirm(raw) || yes {
+            guard cloud.enabled,now-pendingCloud.1<18,revision==pendingCloud.2,ready(token),let current=capture?.latestFrame,!ScreenPatch.differs(pendingCloud.3,ScreenPatch.outline(current)) else{lastAnswer="تغيّرت الشاشة أو انتهت المهلة.";return true}
+            runPlan([pendingCloud.0])
+            return true
+        }
+        if normalizedGoal=="حلل الشاشه" || normalizedGoal.hasPrefix("حلل الشاشه ") {
+            proposal=nil
+            guard cloud.enabled else{lastAnswer="فعّل السحابة من أعلى دايف أو استخدم أوامر التحكم المحلي.";return true}
+            guard ready(token),let shot=capture?.latestFrame,ScreenFrame.hasContrast(shot) else{lastAnswer="افتح الشاشة المطلوبة أولاً أثناء المشاركة.";return true}
+            let view=revision
+            let outline=ScreenPatch.outline(shot)
+            guard !outline.isEmpty else{return true}
+            lastAnswer="أفكّر…"
+            answerJob=Task { @MainActor [weak self] in
+                guard let self else{return}
+                do {
+                    let labels=await Task.detached { LocalVision.labels(shot) }.value
+                    guard self.turn==currentTurn,self.revision==view,self.ready(token),!Task.isCancelled else{return}
+                    let reply=try await cloud.suggest(raw,shot,labels)
+                    guard self.turn==currentTurn,self.ticket==token,!Task.isCancelled,cloud.enabled else{return}
+                    guard self.ready(token),self.revision==view,let fresh=self.capture?.latestFrame,!ScreenPatch.differs(outline,ScreenPatch.outline(fresh)) else{self.lastAnswer="تغيّرت الشاشة. أعد الطلب.";return}
+                    if reply.step.isEmpty {self.lastAnswer=String(reply.message.prefix(150))}
+                    else {
+                        self.cloudOffer=(reply.step,self.now,view,outline)
+                        self.lastAnswer="اقتراح: "+DivePlan.describe([reply.step])+" • قل تأكيد أو إلغاء"
+                    }
+                } catch {
+                    if self.turn==currentTurn,self.ticket==token {self.lastAnswer="تعذر التحليل السحابي. التحكم المحلي متاح."}
+                }
+            }
+            return true
+        }
+        let offered=proposal''').replace('proposal=nil;history=""','cloudOffer=nil;proposal=nil;history=""')
+edit('FlightLive.swift',cloudlive)
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 37','CURRENT_PROJECT_VERSION: 38'))
