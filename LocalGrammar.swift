@@ -333,8 +333,11 @@ enum Intent39 {
         guard !w.isEmpty,w.count<=65 else{return nil}
         let launch=["افتح","فتح","افتحلي","ادخل","ادخلي","روح","شغل","شغلي","open","launch","go","تفتح","تفتحلي"]
         let explicit=launch.contains(head())
-        if explicit,let route=DivePlan.route(raw),route.count>2 {return route}
-        if explicit {w.removeFirst();strip(["لي","الي","علي","في","ل","تطبيق","برنامج","to","the","app"])}
+        if explicit,let route=DivePlan.route(raw),route.count>2 {
+            let name=String(route[0].dropFirst(5))
+            return ["OPEN:"+(app(name) ?? name)]+Array(route.dropFirst())
+        }
+        if explicit {w.removeFirst();strip(["لي","الي","علي","في","ل","تطبيق","برنامج","to","the"]);if head()=="app" && LocalGrammar.key(String(w.dropFirst().first ?? "")) != "store"{w.removeFirst()}}
         let search=["ابحث","ابحثلي","دور","دورلي","فتش","بحث","search","find"]
         let verbs=search+launch+["اضغط","انقر","اكبس","اختر","التقط","صور","خذ","خد","take","tap","play","click","اكتب","انزل","اصعد","scroll"]
         var steps=[String]()
@@ -375,8 +378,12 @@ enum Intent39 {
         if search.contains(head()){
             let original=head()
             w.removeFirst();strip(["لي","عن","علي","for","me"])
-            if ["في","داخل","in","on"].contains(head()),w.count>1,let a=app(w[1]){
-                steps=["OPEN:"+a];w.removeFirst(2);strip(["عن","for"])
+            if ["في","داخل","in","on"].contains(head()),w.count>1 {
+                for length in (1...min(4,w.count-1)).reversed(){
+                    if let a=app(w.dropFirst().prefix(length).joined(separator:" ")){
+                        steps=["OPEN:"+a];w.removeFirst(length+1);strip(["عن","for"]);break
+                    }
+                }
             }
             for i in w.indices.dropFirst() where ["داخل","في","علي","in","on"].contains(LocalGrammar.key(w[i])){
                 if let a=app(w.dropFirst(i+1).joined(separator:" ")){steps=["OPEN:"+a];w=Array(w.prefix(i));break}

@@ -95,6 +95,13 @@ import Foundation
     for (text,expected) in intents {precondition(Intent39.parse(text)==expected,text+" got "+String(describing:Intent39.parse(text)))}
     for text in ["لا تفتح سناب","لا تصور","don't open Gmail","توقف","تأكيد","نعم"]{precondition(Intent39.parse(text)==nil,text)}
     for (name,_) in Intent39.bundles {precondition(Intent39.parse("open "+name)==["OPEN:"+name],name)}
+    for name in ["Studio X","مكتبتي","Sky Reader","نادي الرياضة"] {
+        precondition(Intent39.parse("افتح "+name+" وابحث لي عن الطقس")==["OPEN:"+name,"QUERY:الطقس"])
+        precondition(Intent39.parse("open "+name+" and search for clouds")==["OPEN:"+name,"QUERY:clouds"])
+    }
+    precondition(Intent39.parse("ابحث في خرائط جوجل عن مطعم")==["OPEN:Google Maps","QUERY:مطعم"])
+    precondition(Intent39.voice("افتح سفاريي",["افتح سفاري"])=="افتح سفاري")
+    precondition(Intent39.voice("لا تفتح سفاري",["افتح سفاري"])=="لا تفتح سفاري")
     print("Voice and command checks passed")
  }
 }
