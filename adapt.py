@@ -502,7 +502,11 @@ edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 37','CURRENT_
 
 shutil.copyfile(base/'Screen39.swift',app/'Screen39.swift')
 def live39(s):
-    s=s.replace('        if let path=DivePlan.route(raw){','''        if let parsed=Intent39.parse(raw) {
+    s=s.replace('        if let path=DivePlan.route(raw){','''        if let goal=Intent39.goal(raw) {
+            navigate40(goal)
+            return true
+        }
+        if let parsed=Intent39.parse(raw) {
             execute39(parsed)
             return true
         }
@@ -510,7 +514,7 @@ def live39(s):
     s=s.replace('let bundles=["Settings":"com.apple.Preferences","App Store":"com.apple.AppStore","YouTube":"com.google.ios.youtube","Calculator":"com.apple.calculator"]','let bundles=Intent39.bundles')
     s=s.replace('pendingStore=name','pendingStore=nil').replace('ما لقيت "+name+". أبحث عنه بالمتجر؟ قل نعم أو لا.','تعذّر تحديد التطبيق «"+name+"».')
     s=s.replace('if top != own,pid != own,now>=arriving {lastApp=nil}','if top != own,pid != own,now>=arriving {lastApp=nil;videoMode=false}')
-    return s+'\n'+(base/'Run39.swift').read_text()
+    return s+'\n'+(base/'Run39.swift').read_text()+'\n'+(base/'Navigate40.swift').read_text()
 edit('FlightLive.swift',live39)
-edit('LiveView.swift',lambda s:s.replace('Dive Offline · 38','Dive Offline · 39'))
-edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 38','CURRENT_PROJECT_VERSION: 39'))
+edit('LiveView.swift',lambda s:s.replace('Dive Offline · 38','Dive Offline · 40'))
+edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 38','CURRENT_PROJECT_VERSION: 40'))

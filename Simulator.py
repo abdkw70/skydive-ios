@@ -183,6 +183,9 @@ func line(_ name:String,_ x:Double,_ y:Double)->(String,CGPoint,Float){(name,CGP
     @MainActor static func main()async {
         let f=FlightLive()
         let field=[line("Search",0.3,0.21)]
+        await f.test("افتح سفاري وابحث عن برج الكويت",[])
+        let web=URLComponents(url:f.app.url!,resolvingAgainstBaseURL:false)!
+        precondition(web.host=="www.google.com" && web.queryItems?.first?.value=="برج الكويت" && f.trace.isEmpty)
         await f.test("ادخل سفاري",field)
         precondition(f.trace == [.open("Safari")])
         await f.test("ابحث لي عن سيارات",[line("الاشتراكات",0.4,0.14)])

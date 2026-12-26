@@ -325,7 +325,8 @@ enum Intent39 {
     static func compact(_ s:String)->String {LocalGrammar.key(s).filter{$0.isLetter || $0.isNumber}}
     static func app(_ s:String)->String? {aliases[compact(s)]}
     static func parse(_ raw:String)->[String]? {
-        let words=raw.split(whereSeparator:{$0.isWhitespace}).map{String($0).trimmingCharacters(in:CharacterSet(charactersIn:"،.!؟?,;"))}.filter{!$0.isEmpty}
+        let spaced=raw.replacingOccurrences(of:"،",with:" ").replacingOccurrences(of:",",with:" ")
+        let words=spaced.split(whereSeparator:{$0.isWhitespace}).map{String($0).trimmingCharacters(in:CharacterSet(charactersIn:"،.!؟?,;"))}.filter{!$0.isEmpty}
         var w=words
         func head()->String {LocalGrammar.key(w.first ?? "")}
         func strip(_ options:[String]){while !w.isEmpty && options.contains(head()){w.removeFirst()}}
@@ -339,6 +340,9 @@ enum Intent39 {
         }
         if explicit {w.removeFirst();strip(["لي","الي","علي","في","ل","تطبيق","برنامج","to","the"]);if head()=="app" && LocalGrammar.key(String(w.dropFirst().first ?? "")) != "store"{w.removeFirst()}}
         let search=["ابحث","ابحثلي","دور","دورلي","فتش","بحث","search","find"]
+        if let first=w.first, head().hasPrefix("و"),search.contains(String(head().dropFirst())) {
+            w[0]=String(first.dropFirst())
+        }
         let verbs=search+launch+["اضغط","انقر","اكبس","اختر","التقط","صور","خذ","خد","take","tap","play","click","اكتب","انزل","اصعد","scroll"]
         var steps=[String]()
         let candidate=w.joined(separator:" ")
@@ -377,7 +381,7 @@ enum Intent39 {
         if ["البحث","خانه البحث","زر البحث","search","search bar","افتح البحث"].contains(s){return steps+["FIELD"]}
         if search.contains(head()){
             let original=head()
-            w.removeFirst();strip(["لي","عن","علي","for","me"])
+            w.removeFirst();strip(["لي","عن","علي","لنا","for","me"])
             if ["في","داخل","in","on"].contains(head()),w.count>1 {
                 for length in (1...min(4,w.count-1)).reversed(){
                     if let a=app(w.dropFirst().prefix(length).joined(separator:" ")){
@@ -405,6 +409,31 @@ enum Intent39 {
             return nil
         }
         return nil
+    }
+    static func pauseMS(_ text:String)->Int {
+        let key=LocalGrammar.key(text)
+        if [" وابحث"," ابحث"," عن"," علي"," ثم"," و"," and"," search"," for"].contains(where:{key.hasSuffix($0)}) {return 2100}
+        if let steps=parse(text),steps.count==1,steps[0].hasPrefix("OPEN:"){return 1750}
+        return 1150
+    }
+    static func goal(_ text:String)->String? {
+        let clean=LocalGrammar.key(text)
+        for prefix in ["وصلني الي ","وصلني ل ","وصلني ","خذني الي ","take me to ","navigate to "] where clean.hasPrefix(prefix) {
+            let value=String(clean.dropFirst(prefix.count))
+            guard (2...90).contains(value.count),!value.contains("<|") else{return nil}
+            return value
+        }
+        return nil
+    }
+    static func searchLink(_ name:String,_ query:String)->URL? {
+        let links=["YouTube":("https://www.youtube.com/results","search_query"),"Safari":("https://www.google.com/search","q"),"Chrome":("https://www.google.com/search","q"),"Maps":("https://maps.apple.com/","q"),"Google Maps":("https://www.google.com/maps/search/","query")]
+        guard let (base,param)=links[name],!query.isEmpty,query.count<=512,var parts=URLComponents(string:base) else{return nil}
+        var items=[URLQueryItem(name:param,value:query)]
+        if name=="Google Maps"{items.append(URLQueryItem(name:"api",value:"1"))}
+        parts.queryItems=items
+        let encoded=parts.percentEncodedQuery?.replacingOccurrences(of:"+",with:"%2B")
+        parts.percentEncodedQuery=encoded
+        return parts.url
     }
     static func voice(_ words:String,_ alternatives:[String])->String {
         guard let parsed=parse(words),parsed.count==1,parsed[0].hasPrefix("OPEN:"),app(String(parsed[0].dropFirst(5)))==nil else{return words}

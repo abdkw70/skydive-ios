@@ -10,8 +10,28 @@ extension FlightLive {
             @MainActor func send(_ action:Gesture) async throws {
                 guard live(),action.valid,try await self.deliver(action,id:id) else{throw FlightFault.home}
             }
+            @MainActor func openQuery(_ name:String,_ url:URL,_ q:String) async throws {
+                guard live() else{return}
+                if self.app.applicationState != .active {await self.comeForward();try await self.waitActive(id,limit:4)}
+                guard live() else{return}
+                var ok=false
+                if name=="YouTube" || name=="Google Maps"{ok=await self.app.open(url,options:[.universalLinksOnly:true])}
+                if !ok && live(){ok=await self.app.open(url,options:[:])}
+                guard live() else{return}
+                self.videoMode=name=="YouTube" && ok
+                self.lastApp=ok ? Intent39.bundles[name]:nil
+                fail(ok ? "أرسلت رابط البحث عن «"+q+"»":"تعذّر فتح رابط البحث.")
+            }
             do {
                 guard live() else{return}
+                // A named URL search is not a gesture. Never go Home or wait for OCR first.
+                if steps.count==2,steps[0].hasPrefix("OPEN:"),steps[1].hasPrefix("QUERY:") {
+                    let name=String(steps[0].dropFirst(5)),q=String(steps[1].dropFirst(6))
+                    if let url=Intent39.searchLink(name,q){
+                        try await openQuery(name,url,q)
+                        return
+                    }
+                }
                 if self.app.applicationState == .active {self.goBack()}
                 for _ in 0..<40 {
                     if self.ready(id) && !self.pending {break}
@@ -70,22 +90,8 @@ extension FlightLive {
                         if step.hasPrefix("MAIL:") && !["Gmail","Mail"].contains(target ?? "") {fail("افتح قائمة البريد الوارد أولاً.");return}
                         if step.hasPrefix("VIDEOITEM:") && target != "YouTube" {fail("افتح قائمة مقاطع يوتيوب أولاً.");return}
                         if !q.isEmpty {
-                            let links=["YouTube":("https://www.youtube.com/results","search_query"),"Safari":("https://www.google.com/search","q"),"Chrome":("https://www.google.com/search","q"),"Maps":("https://maps.apple.com/","q"),"Google Maps":("https://www.google.com/maps/search/","query")]
-                            if let (base,param)=links[target ?? ""] {
-                                var link=URLComponents(string:base)
-                                var items=[URLQueryItem(name:param,value:q)]
-                                if target=="Google Maps"{items.append(URLQueryItem(name:"api",value:"1"))}
-                                link?.queryItems=items
-                                guard let url=link?.url else{return}
-                                if self.app.applicationState != .active {await self.comeForward();try await self.waitActive(id,limit:4)}
-                                guard live() else{return}
-                                var ok=false
-                                if target=="YouTube" || target=="Google Maps"{ok=await self.app.open(url,options:[.universalLinksOnly:true])}
-                                if !ok && live(){ok=await self.app.open(url,options:[:])}
-                                guard live() else{return}
-                                self.videoMode=target=="YouTube" && ok
-                                self.lastApp=ok ? Intent39.bundles[target ?? ""]:nil
-                                fail(ok ? "فتحت رابط البحث عن «"+q+"»":"تعذّر فتح رابط البحث.")
+                            if let name=target,let url=Intent39.searchLink(name,q) {
+                                try await openQuery(name,url,q)
                                 return
                             }
                         }
@@ -105,8 +111,13 @@ extension FlightLive {
                     }
                     try await send(.tap(Double(p.x),Double(p.y)))
                     if !q.isEmpty {
-                        try await pause(760)
-                        guard self.revision==view,let shot=self.capture?.latestFrame,Screen39.focusedSearch(shot),live() else{fail("لم أتحقق من حقل البحث. ما كتبت شيئاً.");return}
+                        var focused=false
+                        for _ in 0..<10 {
+                            try await pause(250)
+                            guard self.revision==view,self.ready(id) else{return}
+                            if let shot=self.capture?.latestFrame,Screen39.focusedSearch(shot){focused=true;break}
+                        }
+                        guard focused,live() else{fail("لم أتحقق من حقل البحث. ما كتبت شيئاً.");return}
                         try await send(.text(q))
                         try await pause(450)
                         guard self.revision==view else{return}

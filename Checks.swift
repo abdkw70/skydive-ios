@@ -102,6 +102,14 @@ import Foundation
     precondition(Intent39.parse("ابحث في خرائط جوجل عن مطعم")==["OPEN:Google Maps","QUERY:مطعم"])
     precondition(Intent39.voice("افتح سفاريي",["افتح سفاري"])=="افتح سفاري")
     precondition(Intent39.voice("لا تفتح سفاري",["افتح سفاري"])=="لا تفتح سفاري")
+    for text in ["افتح سفاري وابحث عن برج الكويت","افتح سفاري، وابحث لي عن برج الكويت","افتح سفاري ثم دور لي على برج الكويت","open Safari and search for برج الكويت"] {
+        precondition(Intent39.parse(text)==["OPEN:Safari","QUERY:برج الكويت"],text)
+    }
+    precondition(Intent39.pauseMS("افتح سفاري")>1500)
+    precondition(Intent39.goal("وصلني إلى البطارية")=="البطاريه")
+    precondition(Intent39.goal("لا توصلني إلى البطارية")==nil)
+    precondition(Intent39.searchLink("Safari","C++ & Swift")?.absoluteString.contains("C%2B%2B%20%26%20Swift")==true)
+    precondition(Intent39.searchLink("Gmail","example")==nil)
     print("Voice and command checks passed")
  }
 }

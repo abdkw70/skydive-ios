@@ -131,7 +131,7 @@ enum LocalVision {
         input.requiresOnDeviceRecognition=true
         input.shouldReportPartialResults=true
         input.taskHint = .dictation
-        input.contextualStrings=["Gmail","جي ميل","جيميل","أول بريد إلكتروني","افتح سفاري","Safari","سناب شات","Snapchat","Google Maps","خرائط جوجل","ابحث عن","التقط صورة","أول مقطع","search for","open","افتح يوتيوب","افتح اليوتيوب","ادخل اليوتيوب","ابحث لي عن","افتح YouTube","يو تيوب","انقر على","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
+        input.contextualStrings=["افتح سفاري وابحث عن","دور لي على","وصلني إلى","open Safari and search for","Gmail","جي ميل","جيميل","أول بريد إلكتروني","افتح سفاري","Safari","سناب شات","Snapchat","Google Maps","خرائط جوجل","ابحث عن","التقط صورة","أول مقطع","search for","open","افتح يوتيوب","افتح اليوتيوب","ادخل اليوتيوب","ابحث لي عن","افتح YouTube","يو تيوب","انقر على","افتح الحاسبة","افتح الإعدادات","اضغط سبعة","الحاسبة","اضغط","افتح","يوتيوب","YouTube","الإعدادات","الصور","تأكيد"]
         speech=engine;request=input;generation+=1
         let tag=generation
         recognition=engine.recognitionTask(with:input){ [weak self] result,error in
@@ -145,7 +145,7 @@ enum LocalVision {
                     self.lastPartial=words
                     self.silence?.cancel()
                     self.silence=Task { [weak self] in
-                        do {try await Task.sleep(for:.milliseconds(920))} catch {return}
+                        do {try await Task.sleep(for:.milliseconds(Intent39.pauseMS(words)))} catch {return}
                         guard let self,self.generation==tag else{return}
                         self.request?.endAudio();self.request=nil
                     }
