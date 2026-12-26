@@ -1,0 +1,92 @@
+name: Dive 40 Mac
+on:
+  push:
+    branches: [dive40-mac-test]
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [commands, simulator, ipa, model]
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PallavAg/mobile-dive
+          ref: 9206cf2c2430913df04207a970f7189cb5bb53d7
+          path: source
+          persist-credentials: false
+      - name: Prepare iOS sources
+        run: |
+          xcodebuild -version
+          python3 adapt.py source
+          cp BuildUnsigned.sh source/
+      - name: Swift and simulated screen interactions
+        if: matrix.task == 'commands'
+        run: |
+          swiftc -frontend -parse source/iOS/App/*.swift
+          swiftc LocalGrammar.swift Checks.swift -o /tmp/check
+          /tmp/check
+          python3 Simulator.py source
+      - name: iPhone simulator
+        if: matrix.task == 'simulator'
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          ID=$(python3 -c 'import json; print(next(d["udid"] for k,v in sorted(json.load(open("devices.json"))["devices"].items(),reverse=True) if "iOS-" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl getenv "$ID" SIMULATOR_DEVICE_NAME
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.argv=["Simulator.py","source"]
+          exec(Path("Simulator.py").read_text().split("    subprocess.run(")[0]+"    Path('Dispatch.swift').write_text(main.read_text())")
+          PY
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator source/iOS/App/LocalGrammar.swift Checks.swift -o /tmp/grammar
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator -parse-as-library Dispatch.swift -o /tmp/dispatch-test
+          xcrun simctl spawn "$ID" /tmp/grammar
+          xcrun simctl spawn "$ID" /tmp/dispatch-test
+          echo "Arabic commands and simulated gesture dispatch passed on iPhone Simulator"
+
+      - name: Build and inspect unsigned package
+        if: matrix.task == 'ipa'
+        working-directory: source
+        run: |
+          if ! xcrun metal -v >/dev/null 2>&1; then xcodebuild -downloadComponent MetalToolchain; fi
+          bash BuildUnsigned.sh > build.log 2>&1 || { grep -E "error:|fatal error:" build.log | head -30 || true; tail -30 build.log; exit 1; }
+          python3 - <<'PY'
+          import zipfile,plistlib
+          with zipfile.ZipFile("DiveOffline-unsigned.ipa") as z:
+              base="Payload/DiveOffline.app/"
+              info=plistlib.loads(z.read(base+"Info.plist"))
+              assert info["CFBundleIdentifier"]=="io.github.abdkw70.diveoffline"
+              assert str(info["CFBundleVersion"])=="40"
+              ext=[n for n in z.namelist() if n.startswith(base+"PlugIns/") and n.endswith(".appex/Info.plist")]
+              assert len(ext)==2 and z.testzip() is None
+              for n in ext+[base+"Info.plist"]:
+                  assert z.getinfo(n.rsplit("/",1)[0]+"/"+plistlib.loads(z.read(n))["CFBundleExecutable"]).file_size>0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: matrix.task == 'ipa'
+        with:
+          name: Dive40-unsigned
+          path: source/DiveOffline-unsigned.ipa
+          retention-days: 3
+          if-no-files-found: error
+      - name: Local Qwen menu evaluation
+        if: matrix.task == 'model'
+        run: |
+          git clone --depth 1 --branch b5046 https://github.com/ggml-org/llama.cpp llama
+          cmake -S llama -B build -DCMAKE_BUILD_TYPE=Release -DGGML_METAL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+          cmake --build build --target llama -j 3
+          cc -DDIVE_TEST -Illama/include -Illama/ggml/include DiveRank.c -Lbuild/bin -Wl,-rpath,$PWD/build/bin -lllama -o rank
+          curl --retry 2 -fLsS https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf -o model.gguf
+          echo '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  model.gguf' | shasum -a 256 -c -
+          python3 RankTest.py 2>inference.log | tee scores.txt
+          grep 'Correct: 6 / 6' scores.txt
