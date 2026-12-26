@@ -4,10 +4,10 @@ extension FlightLive {
         let id=ticket, stamp=turn
         answerJob=Task { @MainActor [weak self] in
             guard let self else{return}
-            func live()->Bool {self.ticket==id && self.turn==stamp && self.phase == .live && !Task.isCancelled && self.app.isProtectedDataAvailable}
-            func fail(_ text:String){if live(){self.lastAnswer=text}}
-            func pause(_ ms:Int) async throws {try await Task.sleep(for:.milliseconds(ms));if !live(){throw CancellationError()}}
-            func send(_ action:Gesture) async throws {
+            @MainActor func live()->Bool {self.ticket==id && self.turn==stamp && self.phase == .live && !Task.isCancelled && self.app.isProtectedDataAvailable}
+            @MainActor func fail(_ text:String){if live(){self.lastAnswer=text}}
+            @MainActor func pause(_ ms:Int) async throws {try await Task.sleep(for:.milliseconds(ms));if !live(){throw CancellationError()}}
+            @MainActor func send(_ action:Gesture) async throws {
                 guard live(),action.valid,try await self.deliver(action,id:id) else{throw FlightFault.home}
             }
             do {
