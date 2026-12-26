@@ -1,0 +1,25 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#081929"><link rel="manifest" href="/assets/manifest.webmanifest">
+<title>Dive Offline • الجسر</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:radial-gradient(ellipse at 50% 0,#134855,#081929 55%);min-height:100vh;color:#f2fafc;font:17px/1.55 system-ui;max-width:530px;padding: max(20px,env(safe-area-inset-top)) 18px 90px}
+header,section,footer{display:flex;align-items:center;gap:9px;justify-content:space-between}small,p{color:#b7d4df}strong{color:#70f4ca}article{border-radius:26px;padding:18px;background:#11293dd9;border:1px solid #39606c;margin:18px 0}input,button,a,textarea{border-radius:16px;padding:13px 14px;border:0;color:#fff;background:#204259;font:inherit;min-width:0}button,a{cursor:pointer;font-weight:650;text-decoration:none}input:not([type=checkbox]),textarea{width:100%;background:#061623;border:1px solid #37576a}textarea{resize:vertical;margin:10px 0}button.primary,a{background:#76f4cd;color:#06272c}footer{position:fixed;bottom:0;left:0;right:0;padding:12px 18px max(12px,env(safe-area-inset-bottom));background:#081929}#stop{background:#632838;color:#ffdbde;width:min(100%,494px);margin:auto}#answer{font-size:21px;overflow-wrap:anywhere;min-height:72px}label{display:block;margin:12px 0}#approve{background:#ffdc8e;color:#281700;width:100%;margin-top:10px}video{width:1px;height:1px}summary{cursor:pointer}
+</style>
+<header><b dir="ltr">Dive Offline · 38</b><strong id="state">غير متصل</strong></header>
+<article><section><input id="token" type="password" dir="ltr" placeholder="WEB_TOKEN" autocomplete="off"><button id="connect">اتصال</button></section>
+<div id="answer" role="status">كيف أساعدك؟</div>
+<a hidden id="open" target="_blank" rel="noopener noreferrer">افتح البحث</a>
+<button id="approve" hidden></button></article>
+<article>
+<label for="goal">طلبك</label><textarea id="goal" rows="2" maxlength="600" placeholder="وين ألقى إعدادات الإشعارات؟"></textarea>
+<section><button id="mic">تسجيل</button><button id="send" class="primary">تحليل</button><button id="next">تابع</button></section>
+<label><input type="checkbox" id="talk"> قراءة الرد بصوت عربي</label>
+<details><summary>إرفاق شاشة أو تشغيل WDA</summary>
+<p>ترسل الصورة والطلب إلى Gemini والصوت إلى Groq. تجنّب الشاشات الخاصة.</p>
+<input type="file" id="shot" accept="image/jpeg,image/png">
+<label><input type="checkbox" id="control"> طلب لقطة من جلسة WDA قبل كل خطوة</label></details>
+</article>
+<section><button id="pip">صورة داخل صورة</button><small>عرض الحالة فقط</small></section>
+<video id="video" muted playsinline></video>
+<footer><button id="stop">■ إيقاف جلسة الويب</button></footer><script src="/assets/app.js"></script></html>
