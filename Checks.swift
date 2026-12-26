@@ -67,6 +67,10 @@ import Foundation
     for command in ["ابحث لي عن سيارات","ابحثلي عن سيارات","ابحث عن سيارات داخل اليوتيوب","افتح يوتيوب وابحث عن سيارات"] {precondition(LocalGrammar.quickVideo(command,active:true)=="سيارات")}
     precondition(LocalGrammar.quickVideo("لا تفتح يوتيوب",active:true)==nil)
     precondition(!LocalGrammar.immediate("حذف") && LocalGrammar.immediate("بحث"))
+    precondition(DivePlan.imageSubject("افتح سفاري وابحثلي عن صوره بيضاء وحملها")=="بيضاء")
+    precondition(DivePlan.imageSubject("ابحث لي عن صورة غروب الشمس واحفظها")=="غروب الشمس")
+    precondition(DivePlan.imageSubject("ابحث عن صورة ولا تحملها")==nil)
+    precondition(DivePlan.imageSubject("ابحث عن صورة قطة")==nil)
     print("Voice and command checks passed")
  }
 }

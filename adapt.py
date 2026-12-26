@@ -362,3 +362,90 @@ edit('FlightLive.swift',fast)
 edit('CallControl.swift',lambda s:s.replace('    func display(_ message:', '    var running:Bool {current != nil}\n    func display(_ message:'))
 edit('LiveView.swift',lambda s:s.replace('Dive Offline · 35','Dive Offline · 36'))
 edit('../project.yml',lambda s:s.replace('CURRENT_PROJECT_VERSION: 35','CURRENT_PROJECT_VERSION: 36'))
+
+def photos(s):
+    s=s.replace('import UIKit','import UIKit\nimport Photos\nimport ImageIO',1)
+    s=s.replace('                    let ok=await self.app.open(url,options:[:])','''                    if self.app.applicationState != .active {
+                        await self.comeForward()
+                        try? await self.waitActive(token,limit:3)
+                    }
+                    guard self.ticket==token,self.turn==stamp,!Task.isCancelled else{return}
+                    self.videoMode=video
+                    let ok=await self.app.open(url,options:[:])''')
+    s=s.replace('        if let path=DivePlan.route(raw){','''        if let subject=DivePlan.imageSubject(raw){
+            videoMode=false
+            savePhoto(subject)
+            return true
+        }
+        if let path=DivePlan.route(raw){
+            if path.allSatisfy({$0.hasPrefix("OPEN:") || ($0.hasPrefix("TAP:") && LocalGrammar.immediate(String($0.dropFirst(4))))}) {runPlan(path);return true}''')
+    return s.replace('    private func localRequest(','''    private func savePhoto(_ subject:String) {
+        let token=ticket, stamp=turn
+        answerJob=Task { @MainActor [weak self] in
+            guard let self else{return}
+            let valid = { self.ticket==token && self.turn==stamp && self.phase == .live && !Task.isCancelled && self.app.isProtectedDataAvailable }
+            guard valid() else{return}
+            var access=PHPhotoLibrary.authorizationStatus(for:.addOnly)
+            if access == .notDetermined {
+                if self.app.applicationState != .active {
+                    await self.comeForward()
+                    try? await self.waitActive(token,limit:3)
+                }
+                guard valid() else{return}
+                access=await PHPhotoLibrary.requestAuthorization(for:.addOnly)
+            }
+            guard valid() else{return}
+            guard access == .authorized || access == .limited else{self.lastAnswer="فعّل إذن إضافة الصور لدايف.";return}
+            do {
+                let photo:UIImage
+                let colors:[String:UIColor]=["بيضاء":.white,"بيضا":.white,"ابيض":.white,"سوداء":.black,"سودا":.black,"حمراء":.red,"زرقاء":.blue,"خضراء":.green]
+                if let color=colors[subject] {
+                    let size=CGSize(width:1080,height:1080)
+                    let format=UIGraphicsImageRendererFormat()
+                    format.scale=1
+                    photo=UIGraphicsImageRenderer(size:size,format:format).image { ctx in
+                        color.setFill()
+                        ctx.fill(CGRect(origin:.zero,size:size))
+                    }
+                } else {
+                    self.lastAnswer="أبحث في ويكيميديا عن "+subject
+                    var link=URLComponents(string:"https://commons.wikimedia.org/w/api.php")
+                    let options=["action":"query","generator":"search","gsrsearch":subject+" filetype:bitmap","gsrnamespace":"6","gsrlimit":"5","prop":"imageinfo","iiprop":"url","iiurlwidth":"1080","format":"json","formatversion":"2"]
+                    link?.queryItems=options.map{URLQueryItem(name:$0.key,value:$0.value)}
+                    guard let url=link?.url else{throw URLError(.badURL)}
+                    var req=URLRequest(url:url,timeoutInterval:15)
+                    req.setValue("DiveOffline/37 (https://github.com/abdkw70/skydive-ios)",forHTTPHeaderField:"User-Agent")
+                    let (data,_)=try await URLSession.shared.data(for:req)
+                    guard valid() else{return}
+                    let root=try JSONSerialization.jsonObject(with:data) as? [String:Any]
+                    let query=root?["query"] as? [String:Any]
+                    let pages=query?["pages"] as? [[String:Any]] ?? []
+                    var found:UIImage?
+                    for page in pages {
+                        guard valid() else{return}
+                        guard let info=(page["imageinfo"] as? [[String:Any]])?.first,
+                              let path=(info["thumburl"] ?? info["url"]) as? String,
+                              let source=URL(string:path),source.scheme=="https",source.host=="upload.wikimedia.org",
+                              ["jpg","jpeg","png"].contains(source.pathExtension.lowercased()) else{continue}
+                        req.url=source
+                        guard let (bytes,response)=try? await URLSession.shared.data(for:req),response.url?.host=="upload.wikimedia.org",bytes.count<8000000,
+                              let src=CGImageSourceCreateWithData(bytes as CFData,nil),
+                              let cg=CGImageSourceCreateThumbnailAtIndex(src,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:1080] as CFDictionary) else{continue}
+                        found=UIImage(cgImage:cg)
+                        break
+                    }
+                    guard let found else{throw URLError(.cannotDecodeContentData)}
+                    photo=found
+                }
+                guard valid() else{return}
+                try await PHPhotoLibrary.shared().performChanges {
+                    _ = PHAssetChangeRequest.creationRequestForAsset(from:photo)
+                }
+                if valid(){self.lastAnswer="حفظت الصورة في الألبوم. شنو بعد؟"}
+            } catch {if valid(){self.lastAnswer="ما قدرت أحفظ الصورة. "+error.localizedDescription}}
+        }
+    }
+    private func localRequest(''')
+edit('FlightLive.swift',photos)
+edit('../project.yml',lambda s:s.replace('        NSMicrophoneUsageDescription:', '        NSPhotoLibraryAddUsageDescription: Save a photo at your request.\n        NSMicrophoneUsageDescription:').replace('CURRENT_PROJECT_VERSION: 36','CURRENT_PROJECT_VERSION: 37'))
+edit('LiveView.swift',lambda s:s.replace('Dive Offline · 36','Dive Offline · 37'))

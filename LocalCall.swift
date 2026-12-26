@@ -259,7 +259,8 @@ enum LocalVision {
         moving=true
         action=Task { [weak self] in
             guard let self else{return}
-            defer {self.moving=false}
+            var transferred=false
+            defer {if !transferred {self.moving=false}}
             let gesture:Gesture
             switch cmd {
             case .suggest(let goal):
@@ -296,6 +297,12 @@ enum LocalVision {
                     guard !outline.isEmpty,!ScreenPatch.differs(outline,ScreenPatch.outline(fresh)) else{onAnswer?("تغيرت الشاشة فتوقفت.");return}
                     if result.0 != nil {
                         proposalFrame=outline
+                        if LocalGrammar.immediate(label) {
+                            transferred=true
+                            moving=false
+                            submit(.tap(label),confirmed:true)
+                            return
+                        }
                         confirmation=(label,revision,clock)
                         onAnswer?("لقيت «"+label+"». للنقر قل تأكيد.")
                         return

@@ -48,10 +48,10 @@ enum LocalGrammar {
         while let first=parts.first, ["ممكن","لو","سمحت","ابي","ابيك","بدي","ياك","please","لي"].contains(key(first)) {parts.removeFirst()}
         guard !parts.isEmpty else{return nil}
         var verb=key(parts.removeFirst())
-        let forms=["افتحلي":"افتح","تفتح":"افتح","تفتحلي":"افتح","شغلي":"شغل","اضغطلي":"اضغط","تضغط":"اضغط","تكبس":"اكبس","اكتبلي":"اكتب","تكتب":"اكتب","ابحثلي":"ابحث","تبحث":"ابحث","دورلي":"دور"]
+        let forms=["ادخل":"افتح","ادخلي":"افتح","روح":"افتح","انقرلي":"انقر","افتحلي":"افتح","تفتح":"افتح","تفتحلي":"افتح","شغلي":"شغل","اضغطلي":"اضغط","تضغط":"اضغط","تكبس":"اكبس","اكتبلي":"اكتب","تكتب":"اكتب","ابحثلي":"ابحث","تبحث":"ابحث","دورلي":"دور"]
         verb=forms[verb] ?? verb
         if let first=parts.first, key(first)=="لي",verb != "اكتب" {parts.removeFirst()}
-        if verb=="افتح",let first=parts.first,["تطبيق","برنامج"].contains(key(first)){parts.removeFirst()}
+        if verb=="افتح",let first=parts.first,["تطبيق","برنامج","علي","الي"].contains(key(first)){parts.removeFirst()}
         let raw=parts.joined(separator:" ")
         let value=raw.trimmingCharacters(in: CharacterSet(charactersIn:"،.!؟?"))
         let normalized=key(value)
@@ -289,6 +289,25 @@ extension LocalGrammar {
     }
     static func immediate(_ label:String)->Bool {
         let s=key(label)
-        return ["بحث","البحث","search","رجوع","back","عام","general","حول","about","الرئيسيه","home","المكتبه","library","التاليه","الصور","photos","اعدادات","الاعدادات","settings"].contains(s) || (s.count==1 && s.first?.isNumber==true)
+        return ["البطاريه","battery","التخزين","storage","الاشعارات","notifications","الخصوصيه والامن","privacy & security","تسهيلات الاستخدام","accessibility","الخرائط","maps","الكاميرا","camera","الملاحظات","notes","الشاشه والسطوع","display & brightness","الفيديوهات","videos","المفضله","favorites","استكشاف","explore","بحث","البحث","search","رجوع","back","عام","general","حول","about","الرئيسيه","home","المكتبه","library","التاليه","الصور","photos","اعدادات","الاعدادات","settings"].contains(s) || (s.count==1 && s.first?.isNumber==true)
+    }
+}
+
+extension DivePlan {
+    static func imageSubject(_ raw:String)->String? {
+        var words=LocalGrammar.key(raw).split(separator:" ").map{String($0).trimmingCharacters(in:.punctuationCharacters)}.filter{!$0.isEmpty}
+        if words.starts(with:["افتح","سفاري"]){words.removeFirst(2)}
+        guard let verb=words.first,["ابحث","ابحثلي","وابحث","وابحثلي","دور","ودور","دورلي","ودورلي","حمل","حمللي","نزل","احفظ"].contains(verb) else{return nil}
+        words.removeFirst()
+        while let w=words.first,["لي","عن"].contains(w){words.removeFirst()}
+        guard words.first=="صوره" else{return nil}
+        words.removeFirst()
+        if !["حمل","حمللي","نزل","احفظ"].contains(verb){
+            guard let end=words.last,["وحملها","واحفظها","ونزلها","حملها","نزلها","احفظها"].contains(end) else{return nil}
+            words.removeLast()
+            if words.last=="ثم"{words.removeLast()}
+        }
+        guard !words.isEmpty,words.count<=12,!words.contains(where:{["لا","ولا","بدون","لاتحملها","ثم","وبعدين","ما"].contains($0)}) else{return nil}
+        return words.joined(separator:" ")
     }
 }
