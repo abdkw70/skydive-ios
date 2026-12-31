@@ -1,0 +1,215 @@
+name: Dive 42 Mac command checks
+on:
+  push:
+    paths: ['.github/workflows/commands42.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: abdkw70/skydive-ios
+          ref: f96195be42e50f41ab5d1687a1285a0e89b3f9d5
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: PallavAg/mobile-dive
+          ref: 9206cf2c2430913df04207a970f7189cb5bb53d7
+          path: source
+          persist-credentials: false
+      - name: Prepare iOS sources
+        run: |
+          if [ -d /Applications/Xcode_27.3.app ]; then
+            echo "DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer" >> "$GITHUB_ENV"
+            export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+          python3 adapt.py source
+          git apply --whitespace=nowarn - <<'PATCH42'
+          --- a/source/iOS/App/LocalGrammar.swift
+          +++ b/source/iOS/App/LocalGrammar.swift
+          @@ -37,6 +37,11 @@
+                   return ["youtube","اليوتيوب","يوتيوب","اليو تيوب","يو تيوب","you tube"].contains(key(app))
+               }
+               static func parse(_ input:String, spoken:Bool) -> LocalAction? {
+          +        switch input.trimmingCharacters(in: .whitespacesAndNewlines) {
+          +        case "नीचे जाओ", "नीचे स्क्रॉल करो", "नीचे स्क्रॉल करें": return .down
+          +        case "ऊपर जाओ", "ऊपर स्क्रॉल करो", "ऊपर स्क्रॉल करें": return .up
+          +        default: break
+          +        }
+                   var parts=input.split(whereSeparator:{$0.isWhitespace}).map(String.init)
+                   if let first=parts.first,["ديف","دايف","dive"].contains(key(first).trimmingCharacters(in:.punctuationCharacters)) {
+                       parts.removeFirst()
+          @@ -101,7 +106,7 @@
+                       let apps=["الحاسبه":"Calculator","الاله الحاسبه":"Calculator","حاسبه":"Calculator","الاعدادات":"Settings","اعدادات":"Settings","الصور":"Photos","الكاميرا":"Camera","يوتيوب":"YouTube","اليوتيوب":"YouTube","يو تيوب":"YouTube","اليو تيوب":"YouTube","you tube":"YouTube","واتساب":"WhatsApp","واتس اب":"WhatsApp","سفاري":"Safari","الملاحظات":"Notes","الخرائط":"Maps","الساعه":"Clock"]
+                       return .open(apps[normalized] ?? value)
+                   }
+          -        if ["اضغط","انقر","اكبس","tap","press"].contains(verb) {
+          +        if ["اضغط","انقر","اكبس","tap","press","دوس","طق","دق"].contains(verb) {
+                       let label=normalized.hasPrefix("علي ") ? String(normalized.dropFirst(4)) : normalized
+                       let nums=["صفر","واحد","اثنين","ثلاثه","اربعه","خمسه","سته","سبعه","ثمانيه","تسعه"]
+                       let english=["zero","one","two","three","four","five","six","seven","eight","nine"]
+          @@ -332,6 +337,15 @@
+                   func strip(_ options:[String]){while !w.isEmpty && options.contains(head()){w.removeFirst()}}
+                   strip(["يا","دايف","ديف","dive","please","ممكن","لو","سمحت","بدي","ابيك","ابي","ياك"])
+                   guard !w.isEmpty,w.count<=65 else{return nil}
+          +        let normalized = w.map { LocalGrammar.key($0) }
+          +        let prefixes = ["فوت على المتجر وحمل", "افتح المتجر وحمل", "ابحث في المتجر عن", "حمل تطبيق", "نزل تطبيق", "حمل", "download", "install"]
+          +        for prefix in prefixes {
+          +            let tokens = LocalGrammar.key(prefix).components(separatedBy: " ")
+          +            guard normalized.starts(with: tokens) else { continue }
+          +            let term = w.dropFirst(tokens.count).joined(separator: " ")
+          +            guard (1...80).contains(term.count), !term.contains("://") else { return nil }
+          +            return ["OPEN:App Store", "QUERY:" + (app(term) ?? term)]
+          +        }
+                   let launch=["افتح","فتح","افتحلي","ادخل","ادخلي","روح","شغل","شغلي","open","launch","go","تفتح","تفتحلي"]
+                   let explicit=launch.contains(head())
+                   if explicit,let route=DivePlan.route(raw),route.count>2 {
+          @@ -426,7 +440,9 @@
+                   return nil
+               }
+               static func searchLink(_ name:String,_ query:String)->URL? {
+          -        let links=["YouTube":("https://www.youtube.com/results","search_query"),"Safari":("https://www.google.com/search","q"),"Chrome":("https://www.google.com/search","q"),"Maps":("https://maps.apple.com/","q"),"Google Maps":("https://www.google.com/maps/search/","query")]
+          +        let region = Locale.current.region?.identifier.lowercased() ?? "us"
+          +        let country = region.count == 2 && region.allSatisfy { $0.isASCII && $0.isLetter } ? region : "us"
+          +        let links=["App Store":("https://apps.apple.com/"+country+"/iphone/search","term"),"YouTube":("https://www.youtube.com/results","search_query"),"Safari":("https://www.google.com/search","q"),"Chrome":("https://www.google.com/search","q"),"Maps":("https://maps.apple.com/","q"),"Google Maps":("https://www.google.com/maps/search/","query")]
+                   guard let (base,param)=links[name],!query.isEmpty,query.count<=512,var parts=URLComponents(string:base) else{return nil}
+                   var items=[URLQueryItem(name:param,value:query)]
+                   if name=="Google Maps"{items.append(URLQueryItem(name:"api",value:"1"))}
+          --- a/source/iOS/App/SettingsPage.swift
+          +++ b/source/iOS/App/SettingsPage.swift
+          @@ -315,15 +315,44 @@
+           }
+ 
+           private struct LocalPreferences: View {
+          +    @State private var storeTerm = ""
+          +    private var storeQuery: String {
+          +        let input = storeTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+          +        guard (1...80).contains(input.count), !input.contains("://"), !input.contains("\n") else { return "" }
+          +        return Intent39.app(input) ?? input
+          +    }
+               @AppStorage("offline.locale") private var locale="ar-SA"
+               var body: some View {
+                   VStack(alignment:.leading,spacing:10) {
+                       Text("Dive Offline").font(.headline)
+          +            GroupBox {
+          +                VStack(alignment: .leading, spacing: 10) {
+          +                    TextField("اسم التطبيق، مثل واتساب", text: $storeTerm)
+          +                        .autocorrectionDisabled()
+          +                        .textInputAutocapitalization(.never)
+          +                        .textFieldStyle(.roundedBorder)
+          +                    if let url = Intent39.searchLink("App Store", storeQuery) {
+          +                        Link(destination: url) {
+          +                            Label("ابحث عن «\(storeQuery)»", systemImage: "magnifyingglass")
+          +                                .frame(maxWidth: .infinity)
+          +                        }.buttonStyle(.borderedProminent)
+          +                    }
+          +                    Text("البحث يرسل اسم التطبيق إلى Apple فقط عند فتح الرابط. راجع الناشر والسعر قبل تأكيد التنزيل.")
+          +                        .font(.footnote).foregroundStyle(.secondary)
+          +                }
+          +            } label: {
+          +                Label("بحث المتجر", systemImage: "bag")
+          +            }
+                       ModelPanel()
+                       Picker("لغة الأوامر",selection:$locale) {
+          -                Text("عربي").tag("ar-SA")
+          -                Text("English").tag("en-US")
+          -            }.pickerStyle(.segmented)
+          +                Text("العربية · السعودية").tag("ar-SA")
+          +                Text("العربية · الكويت").tag("ar-KW")
+          +                Text("العربية · مصر").tag("ar-EG")
+          +                Text("English · UK").tag("en-GB")
+          +                Text("English · India").tag("en-IN")
+          +                Text("हिन्दी · التمرير فقط").tag("hi-IN")
+          +                Text("English · US").tag("en-US")
+          +            }.pickerStyle(.menu)
+                       Text("افتح يوتيوب • انزل • ارجع • اكتب مرحبا").font(.subheadline)
+                       Text("اضغط سبعة، ثم تأكيد خلال ١٢ ثانية. يتطلب الصوت دعم اللغة على الجهاز.").font(.footnote)
+                   }.padding()
+          --- a/source/iOS/App/FlightLive.swift
+          +++ b/source/iOS/App/FlightLive.swift
+          @@ -1593,7 +1593,11 @@
+                           guard live() else{return}
+                           self.videoMode=name=="YouTube" && ok
+                           self.lastApp=ok ? Intent39.bundles[name]:nil
+          -                fail(ok ? "أرسلت رابط البحث عن «"+q+"»":"تعذّر فتح رابط البحث.")
+          +                if name == "App Store" {
+          +                    fail(ok ? "أرسلت بحث المتجر عن «"+q+"». أكّد التنزيل بنفسك." : "تعذّر فتح المتجر. جرّب بحث المتجر من إعدادات Dive.")
+          +                } else {
+          +                    fail(ok ? "أرسلت رابط البحث عن «"+q+"»":"تعذّر فتح رابط البحث.")
+          +                }
+                       }
+                       do {
+                           guard live() else{return}
+          --- a/source/iOS/project.yml
+          +++ b/source/iOS/project.yml
+          @@ -14,7 +14,7 @@
+               ENABLE_DEBUG_DYLIB: NO
+               SUPPORTS_MACCATALYST: NO
+               MARKETING_VERSION: '1.0'
+          -    CURRENT_PROJECT_VERSION: 40
+          +    CURRENT_PROJECT_VERSION: 42
+               ENABLE_USER_SCRIPT_SANDBOXING: YES
+               DEAD_CODE_STRIPPING: YES
+           targets:
+          --- a/Checks.swift
+          +++ b/Checks.swift
+          @@ -110,6 +110,14 @@
+               precondition(Intent39.goal("لا توصلني إلى البطارية")==nil)
+               precondition(Intent39.searchLink("Safari","C++ & Swift")?.absoluteString.contains("C%2B%2B%20%26%20Swift")==true)
+               precondition(Intent39.searchLink("Gmail","example")==nil)
+          +    precondition(Intent39.parse("فوت على المتجر وحمل Telegram")==["OPEN:App Store","QUERY:Telegram"])
+          +    precondition(Intent39.parse("حمّل واتساب")==["OPEN:App Store","QUERY:WhatsApp"])
+          +    precondition(Intent39.parse("حمل https://example.com")==nil)
+          +    precondition(Intent39.searchLink("App Store","Telegram")?.host=="apps.apple.com")
+          +    precondition(LocalGrammar.parse("طق على Settings",spoken:true) == .tap("settings"))
+          +    precondition(LocalGrammar.parse("دوس على عام",spoken:true) == .tap("عام"))
+          +    precondition(LocalGrammar.parse("नीचे जाओ",spoken:true) == .down)
+          +    precondition(LocalGrammar.parse("ऊपर जाओ",spoken:true) == .up)
+               print("Voice and command checks passed")
+            }
+           }
+          PATCH42
+          cp source/iOS/App/LocalGrammar.swift LocalGrammar.swift
+          cp BuildUnsigned.sh source/
+          chmod +x source/Tools/*.sh
+      - name: Swift and simulated screen interactions
+        if: always()
+        run: |
+          swiftc -frontend -parse source/iOS/App/*.swift
+          swiftc LocalGrammar.swift Checks.swift -o /tmp/check
+          /tmp/check
+          python3 Simulator.py source
+      - name: iPhone simulator
+        if: always()
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          ID=$(python3 -c 'import json; print(next(d["udid"] for k,v in sorted(json.load(open("devices.json"))["devices"].items(),reverse=True) if "iOS-" in k for d in v if "iPhone" in d["name"]))')
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl getenv "$ID" SIMULATOR_DEVICE_NAME
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          sys.argv=["Simulator.py","source"]
+          import subprocess
+          def capture(args,**kwargs):
+              if args[0]=="swiftc":
+                  Path("Harness"+str(len(list(Path(".").glob("Harness*.swift"))))+".swift").write_text(Path(args[2]).read_text())
+          subprocess.run=capture
+          exec(Path("Simulator.py").read_text())
+          assert len(list(Path(".").glob("Harness*.swift")))==2
+          PY
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator source/iOS/App/LocalGrammar.swift Checks.swift -o /tmp/grammar
+
+          xcrun simctl spawn "$ID" /tmp/grammar
+          for test in Harness*.swift; do
+            swiftc -sdk "$sdk" -target arm64-apple-ios18.0-simulator -parse-as-library "$test" -o /tmp/dispatch-test
+            xcrun simctl spawn "$ID" /tmp/dispatch-test
+          done
+          echo "Arabic commands and simulated gesture dispatch passed on iPhone Simulator"
+
