@@ -1,0 +1,36 @@
+name: Publish verified Dive 42
+on:
+  push:
+    branches: [dive42-build]
+    paths: ['.github/workflows/release42.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dive42-unsigned
+          run-id: 52996339947
+          github-token: ${{ github.token }}
+      - name: Verify and publish unsigned prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '7ca2e21004b7aa4b526527e8c86949e11d6bbea4c064a5b80d1a753e207e4745  DiveOffline-unsigned.ipa' | sha256sum -c -
+          mv DiveOffline-unsigned.ipa Dive42-unsigned.ipa
+          zip -q Dive42.zip Dive42-unsigned.ipa
+          unzip -tq Dive42.zip
+          cat >notes.md <<'NOTES'
+          نسخة تجريبية غير موقّعة تتطلب iOS 27 أو أحدث. اختر ملف IPA أو فك ضغط Dive42.zip للحصول على الملف نفسه. يتطلب التطبيق وإضافتاه توقيعًا يدعم Network Extensions وKeychain. نجحت اختبارات الأوامر والمحاكاة. لم تُختبر النسخة على هاتف فعلي.
+
+          Independent build based on Mobile Dive with local command, language and store search modifications. Not affiliated with OpenAI or Apple.
+
+          [Build and checks](https://github.com/abdkw70/skydive-ios/actions/runs/52996339947)
+
+          IPA SHA-256: 7ca2e21004b7aa4b526527e8c86949e11d6bbea4c064a5b80d1a753e207e4745
+          NOTES
+          gh release create dive-42 -R "$GITHUB_REPOSITORY" --target fcc44104a06d7c55d02ff046c5c850a2464b80c7 --prerelease --title 'Dive Offline 42 · iOS 27+' --notes-file notes.md Dive42-unsigned.ipa Dive42.zip
