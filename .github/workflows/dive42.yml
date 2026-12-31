@@ -173,6 +173,20 @@ jobs:
                print("Voice and command checks passed")
             }
            }
+          --- a/Simulator.py
+          +++ b/Simulator.py
+          @@ -71,6 +71,11 @@
+                   return true
+               }
+               _=call.say("انزل لين تلاقي 7");try await Task.sleep(for:.milliseconds(1600))
+          +    for _ in 0..<80 {
+          +        if actions.count >= 10 {break}
+          +        try await Task.sleep(for:.milliseconds(50))
+          +    }
+          +    print("Seek result:", actions.count, String(describing: actions.last))
+               precondition(actions.count==10 && actions.last == .tap(0.2,0.3))
+               _=call.say("تأكيد");try await pause();precondition(actions.last == .tap(0.2,0.3))
+               camera.latestFrame=FakeFrame()
           PATCH42
           cp source/iOS/App/LocalGrammar.swift LocalGrammar.swift
           cp BuildUnsigned.sh source/
