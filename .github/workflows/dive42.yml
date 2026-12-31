@@ -208,6 +208,16 @@ jobs:
               for n in ext+[base+"Info.plist"]:
                   assert z.getinfo(n.rsplit("/",1)[0]+"/"+plistlib.loads(z.read(n))["CFBundleExecutable"]).file_size>0
           PY
+          shasum -a 256 DiveOffline-unsigned.ipa | tee SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dive42-unsigned
+          path: |
+            source/DiveOffline-unsigned.ipa
+            source/SHA256.txt
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Swift and simulated screen interactions
         if: always()
         run: |
@@ -243,10 +253,3 @@ jobs:
             xcrun simctl spawn "$ID" /tmp/dispatch-test
           done
           echo "Arabic commands and simulated gesture dispatch passed on iPhone Simulator"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Dive42-unsigned
-          path: source/DiveOffline-unsigned.ipa
-          retention-days: 14
-          if-no-files-found: error
